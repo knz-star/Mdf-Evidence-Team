@@ -1,0 +1,6 @@
+{
+  "name": "MDF Links Manager",
+  "description": "A professional offline-first link verification and evidence management application for field workers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
