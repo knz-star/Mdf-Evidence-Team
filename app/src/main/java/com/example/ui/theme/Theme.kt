@@ -13,27 +13,31 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 
 private val DarkColorScheme = darkColorScheme(
-    primary = DarkPrimaryBlue,
-    secondary = DarkPrimaryBlue,
+    primary = SilverMetallic,
+    secondary = PremiumWhite,
     tertiary = SuccessGreen,
     background = DarkBackground,
     surface = DarkSurface,
-    error = ErrorRed
+    error = ErrorRed,
+    onPrimary = DarkCharcoal,
+    onSecondary = DarkCharcoal,
+    onBackground = PremiumWhite,
+    onSurface = PremiumWhite
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = PrimaryBlue,
-    secondary = PrimaryBlue,
+    primary = DarkCharcoal,
+    secondary = SilverMetallic,
     tertiary = SuccessGreen,
-    background = BackgroundWhite,
-    surface = SurfaceWhite,
-    onPrimary = Color.White,
-    onSecondary = Color.White,
-    onBackground = TextNavy,
-    onSurface = TextNavy,
+    background = SoftGray,
+    surface = PremiumWhite,
+    onPrimary = PremiumWhite,
+    onSecondary = DarkCharcoal,
+    onBackground = DarkCharcoal,
+    onSurface = DarkCharcoal,
     error = ErrorRed,
-    secondaryContainer = Color(0xFFEBF3FF), // Light blue container for cards
-    onSecondaryContainer = PrimaryBlue
+    secondaryContainer = GlassSilver,
+    onSecondaryContainer = DarkCharcoal
 )
 
 @Composable

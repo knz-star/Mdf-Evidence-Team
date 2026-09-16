@@ -53,8 +53,8 @@ class LinkVerificationViewModel(
     fun addScreenshot(context: Context, uri: Uri) {
         viewModelScope.launch {
             val currentLink = _link.value ?: return@launch
-            val screenshotCount = screenshots.value.size + 1
-            val fileName = "${currentLink.mdfId}_${String.format("%02d", screenshotCount)}.jpg"
+            val nextScreenshotIndex = screenshots.value.size + 1
+            val fileName = "${currentLink.mdfId}_${String.format("%02d", nextScreenshotIndex)}.jpg"
             
             val storageDir = context.getExternalFilesDir("screenshots") ?: context.filesDir
             if (!storageDir.exists()) storageDir.mkdirs()
@@ -75,6 +75,12 @@ class LinkVerificationViewModel(
                         filePath = destFile.absolutePath
                     )
                 )
+
+                // Update link with new count
+                val updatedLink = currentLink.copy(screenshotCount = nextScreenshotIndex)
+                repository.updateLink(updatedLink)
+                _link.value = updatedLink
+                
             } catch (e: Exception) {
                 e.printStackTrace()
             }
@@ -89,7 +95,8 @@ class LinkVerificationViewModel(
                     category = category,
                     postUrl = postUrl,
                     notes = notes,
-                    completionDate = System.currentTimeMillis()
+                    completionDate = System.currentTimeMillis(),
+                    screenshotCount = screenshots.value.size
                 )
                 repository.updateLink(updatedLink)
                 _link.value = updatedLink
@@ -104,7 +111,8 @@ class LinkVerificationViewModel(
                     status = "NOT_WORKING",
                     notWorkingReason = reason,
                     notes = notes,
-                    completionDate = System.currentTimeMillis()
+                    completionDate = System.currentTimeMillis(),
+                    screenshotCount = screenshots.value.size
                 )
                 repository.updateLink(updatedLink)
                 _link.value = updatedLink

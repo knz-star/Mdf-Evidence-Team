@@ -1,6 +1,7 @@
 package com.example.ui.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,11 +22,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.entity.Task
 import com.example.ui.components.PremiumCard
-import com.example.ui.components.PremiumStatCard
 import com.example.ui.components.PremiumIOSButton
+import com.example.ui.components.GlassCard
+import com.example.ui.theme.DarkCharcoal
+import com.example.ui.theme.SilverMetallic
+import com.example.ui.theme.PremiumWhite
 
 @Composable
 fun HomeScreen(
@@ -39,74 +42,107 @@ fun HomeScreen(
     val lastTask by viewModel.lastTask.collectAsState()
     val lastTaskStats by viewModel.lastTaskStats.collectAsState()
 
-    Scaffold(
-        topBar = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 24.dp)
-            ) {
-                Column {
-                    Text(
-                        text = "Dashboard",
-                        style = MaterialTheme.typography.displayMedium,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Text(
-                        text = "Manage your verification tasks",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .padding(innerPadding)
-                .fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp)
-        ) {
-            // Stats / Welcome Back
-            if (lastTask != null) {
-                item {
-                    Text(
-                        text = "Active Task",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    PremiumWelcomeBackCard(
-                        task = lastTask!!,
-                        stats = lastTaskStats,
-                        onContinue = { onNavigateToTaskDetail(lastTask!!.id) }
-                    )
-                }
-            }
-
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+    Box(modifier = Modifier.fillMaxSize().background(
+        Brush.verticalGradient(
+            colors = listOf(DarkCharcoal, Color(0xFF1A1A1A), DarkCharcoal)
+        )
+    )) {
+        Scaffold(
+            containerColor = Color.Transparent,
+            topBar = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 32.dp)
                 ) {
                     Text(
-                        text = "Recent Tasks",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
+                        text = "MDF Links",
+                        style = MaterialTheme.typography.displaySmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = PremiumWhite
                     )
-                    TextButton(onClick = onNavigateToCompletedTasks) {
-                        Text("See All", color = MaterialTheme.colorScheme.primary)
-                    }
+                    Text(
+                        text = "High-Fidelity Verification Console",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = SilverMetallic.copy(alpha = 0.6f)
+                    )
                 }
             }
+        ) { innerPadding ->
+            LazyColumn(
+                modifier = Modifier
+                    .padding(innerPadding)
+                    .fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(28.dp)
+            ) {
+                // Glass Statistics Card
+                item {
+                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column {
+                                Text("SYSTEM ARCHIVE", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = SilverMetallic)
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text("${allTasks.size} Packages", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.ExtraBold, color = PremiumWhite)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(60.dp)
+                                    .background(PremiumWhite.copy(alpha = 0.05f), RoundedCornerShape(18.dp))
+                                    .border(1.dp, PremiumWhite.copy(alpha = 0.1f), RoundedCornerShape(18.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.Inventory2, contentDescription = null, tint = PremiumWhite, modifier = Modifier.size(28.dp))
+                            }
+                        }
+                    }
+                }
 
-            items(allTasks.take(8)) { task ->
-                PremiumTaskItem(task = task, onClick = { onNavigateToTaskDetail(task.id) })
+                // Active Task Glass Card
+                if (lastTask != null) {
+                    item {
+                        Column {
+                            Text(
+                                text = "ACTIVE OPERATIONS",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = SilverMetallic,
+                                modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)
+                            )
+                            PremiumWelcomeBackCard(
+                                task = lastTask!!,
+                                stats = lastTaskStats,
+                                onContinue = { onNavigateToTaskDetail(lastTask!!.id) }
+                            )
+                        }
+                    }
+                }
+
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "REPOSITORY",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = SilverMetallic,
+                            modifier = Modifier.padding(start = 4.dp)
+                        )
+                        TextButton(onClick = onNavigateToCompletedTasks) {
+                            Text("VIEW ALL", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = SilverMetallic.copy(alpha = 0.7f))
+                        }
+                    }
+                }
+
+                items(allTasks.take(5)) { task ->
+                    PremiumTaskItem(task = task, onClick = { onNavigateToTaskDetail(task.id) })
+                }
+                
+                item { Spacer(modifier = Modifier.height(100.dp)) }
             }
-            
-            item { Spacer(modifier = Modifier.height(80.dp)) }
         }
     }
 }
@@ -117,110 +153,111 @@ fun PremiumWelcomeBackCard(
     stats: HomeViewModel.TaskStats?,
     onContinue: () -> Unit
 ) {
-    PremiumCard(
-        modifier = Modifier.fillMaxWidth(),
-        containerColor = MaterialTheme.colorScheme.surface
+    GlassCard(
+        modifier = Modifier.fillMaxWidth()
     ) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .background(
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
-                            RoundedCornerShape(12.dp)
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Default.TaskAlt,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
-                Spacer(modifier = Modifier.width(16.dp))
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = task.taskName,
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.ExtraBold
+                        fontWeight = FontWeight.ExtraBold,
+                        color = PremiumWhite
                     )
                     Text(
-                        text = "Updated ${java.text.DateFormat.getDateInstance().format(java.util.Date(task.dateCreated))}",
+                        text = "Deployment: ${java.text.DateFormat.getDateInstance().format(java.util.Date(task.dateCreated))}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = SilverMetallic.copy(alpha = 0.5f)
                     )
                 }
+                Icon(
+                    Icons.Default.ArrowForwardIos,
+                    contentDescription = null,
+                    tint = SilverMetallic,
+                    modifier = Modifier.size(16.dp)
+                )
             }
             
             if (stats != null) {
-                Spacer(modifier = Modifier.height(24.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    val progress = if (stats.total > 0) stats.completed.toFloat() / stats.total else 0f
-                    
-                    Box(modifier = Modifier.weight(1f)) {
-                        StatColumn("Progress", "${(progress * 100).toInt()}%", MaterialTheme.colorScheme.primary)
+                Spacer(modifier = Modifier.height(28.dp))
+                val progress = if (stats.total > 0) stats.completed.toFloat() / stats.total else 0f
+                
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+                    Column {
+                        Text(
+                            text = "VERIFICATION STATUS",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = SilverMetallic
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "${(progress * 100).toInt()}% Sync",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = PremiumWhite
+                        )
                     }
-                    Box(modifier = Modifier.weight(1f)) {
-                        StatColumn("Completed", stats.completed.toString(), MaterialTheme.colorScheme.onSurface)
-                    }
-                    Box(modifier = Modifier.weight(1f)) {
-                        StatColumn("Total", stats.total.toString(), MaterialTheme.colorScheme.onSurface)
-                    }
+                    Text(
+                        text = "${stats.completed} of ${stats.total}",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = PremiumWhite.copy(alpha = 0.8f)
+                    )
                 }
                 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(14.dp))
                 LinearProgressIndicator(
-                    progress = { if (stats.total > 0) stats.completed.toFloat() / stats.total else 0f },
-                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
+                    progress = { progress },
+                    modifier = Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(6.dp)),
+                    color = PremiumWhite,
+                    trackColor = PremiumWhite.copy(alpha = 0.1f)
                 )
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(32.dp))
             PremiumIOSButton(
                 text = "CONTINUE VERIFICATION",
-                icon = Icons.Default.PlayArrow,
+                icon = Icons.Default.Bolt,
                 onClick = onContinue,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                containerColor = PremiumWhite,
+                contentColor = DarkCharcoal
             )
         }
     }
 }
 
 @Composable
-fun StatColumn(label: String, value: String, valueColor: Color) {
-    Column {
-        Text(text = label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(text = value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = valueColor)
-    }
-}
-
-@Composable
 fun PremiumTaskItem(task: Task, onClick: () -> Unit) {
-    PremiumCard(
-        modifier = Modifier.fillMaxWidth(),
-        onClick = onClick,
-        containerColor = MaterialTheme.colorScheme.surface
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick),
+        color = Color.White.copy(alpha = 0.05f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.05f))
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.padding(20.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column {
-                Text(text = task.taskName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(text = task.taskName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = PremiumWhite)
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "${java.text.DateFormat.getDateInstance().format(java.util.Date(task.dateCreated))}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(task.dateCreated)),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SilverMetallic.copy(alpha = 0.4f)
                 )
             }
             Icon(
                 imageVector = Icons.Default.ChevronRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                tint = SilverMetallic.copy(alpha = 0.4f),
+                modifier = Modifier.size(20.dp)
             )
         }
     }

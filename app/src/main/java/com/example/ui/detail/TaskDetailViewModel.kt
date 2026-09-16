@@ -17,11 +17,21 @@ class TaskDetailViewModel(
     private val _task = MutableStateFlow<Task?>(null)
     val task = _task.asStateFlow()
 
-    val links = repository.getLinksForTask(taskId).stateIn(
+    val linksWithStats = repository.getLinksForTask(taskId).flatMapLatest { links ->
+        val flows = links.map { link ->
+            repository.getScreenshotsForLink(link.id).map { screenshots ->
+                LinkWithStats(link, screenshots.size)
+            }
+        }
+        if (flows.isEmpty()) flowOf(emptyList())
+        else combine(flows) { it.toList() }
+    }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = emptyList()
     )
+
+    data class LinkWithStats(val link: Link, val screenshotCount: Int)
 
     val stats = combine(
         repository.getLinkCountForTask(taskId),

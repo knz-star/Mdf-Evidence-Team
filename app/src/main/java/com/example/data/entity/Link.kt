@@ -29,5 +29,6 @@ data class Link(
     val notes: String? = null,
     val postUrl: String? = null,
     val notWorkingReason: String? = null,
-    val completionDate: Long? = null
+    val completionDate: Long? = null,
+    val screenshotCount: Int = 0
 )

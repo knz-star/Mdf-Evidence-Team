@@ -19,7 +19,13 @@ class CreateTaskViewModel(private val repository: AppRepository) : ViewModel() {
     private val _uiState = MutableStateFlow<CreateTaskUiState>(CreateTaskUiState.Idle)
     val uiState = _uiState.asStateFlow()
 
-    fun createTask(taskName: String, links: List<String>) {
+    private val urlPattern = "(https?://[\\w\\d\\.\\-/\\?\\=\\&\\%\\#\\+\\:\\@\\~\\(\\)\\[\\]\\!\\$\\*\\'\\,\\;]+)".toRegex(RegexOption.IGNORE_CASE)
+
+    fun extractUrls(input: String): List<String> {
+        return urlPattern.findAll(input).map { it.value }.toList()
+    }
+
+    fun createTask(taskName: String, links: List<String>, category: String) {
         viewModelScope.launch {
             _uiState.value = CreateTaskUiState.Loading
             try {
@@ -35,7 +41,8 @@ class CreateTaskViewModel(private val repository: AppRepository) : ViewModel() {
                             taskId = taskId,
                             mdfId = mdfId,
                             url = url,
-                            platform = platform
+                            platform = platform,
+                            category = category
                         )
                     )
                 }
@@ -57,30 +64,45 @@ class CreateTaskViewModel(private val repository: AppRepository) : ViewModel() {
         }
     }
 
-    fun importFromUri(context: Context, uri: Uri): List<String> {
-        val urls = mutableListOf<String>()
+    fun importFromUri(context: Context, uri: Uri): ImportStats {
+        val allContent = StringBuilder()
+        var lineCount = 0
         try {
             context.contentResolver.openInputStream(uri)?.use { inputStream ->
                 BufferedReader(InputStreamReader(inputStream)).use { reader ->
                     var line: String?
                     while (reader.readLine().also { line = it } != null) {
-                        val trimmed = line?.trim()
-                        if (!trimmed.isNullOrBlank()) {
-                            urls.add(trimmed!!)
-                        }
+                        allContent.append(line).append("\n")
+                        if (line?.isNotBlank() == true) lineCount++
                     }
                 }
             }
         } catch (e: Exception) {
             e.printStackTrace()
         }
-        return urls
-    }
-
-    private fun generateMdfId(index: Int): String {
-        return "MDF-${String.format("%06d", index)}"
+        
+        val rawMatches = extractUrls(allContent.toString())
+        val distinctLinks = rawMatches.distinct()
+        
+        // Rough estimate for invalid: if a line was non-blank but contained no URL
+        // It's more accurate to count words or items, but lineCount is a start.
+        // Let's just say detected vs removed.
+        
+        return ImportStats(
+            links = distinctLinks,
+            detectedCount = rawMatches.size,
+            duplicatesRemoved = rawMatches.size - distinctLinks.size,
+            invalidRemoved = 0 // We'll just focus on valid/duplicate for now as requested
+        )
     }
 }
+
+data class ImportStats(
+    val links: List<String>,
+    val detectedCount: Int,
+    val duplicatesRemoved: Int,
+    val invalidRemoved: Int
+)
 
 sealed interface CreateTaskUiState {
     data object Idle : CreateTaskUiState

@@ -1,8 +1,10 @@
 package com.example.ui.create
 
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -14,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -21,6 +24,8 @@ import androidx.compose.ui.unit.sp
 
 import com.example.ui.components.PremiumCard
 import com.example.ui.components.PremiumIOSButton
+import com.example.ui.theme.DarkCharcoal
+import com.example.ui.theme.SilverMetallic
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -30,8 +35,9 @@ fun CreateTaskScreen(
     viewModel: CreateTaskViewModel
 ) {
     var taskName by remember { mutableStateOf("") }
-    var currentUrl by remember { mutableStateOf("") }
+    var pasteContent by remember { mutableStateOf("") }
     val urls = remember { mutableStateListOf<String>() }
+    var selectedCategory by remember { mutableStateOf("Category A") }
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
 
@@ -39,8 +45,12 @@ fun CreateTaskScreen(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
         uri?.let {
-            val importedUrls = viewModel.importFromUri(context, it)
-            urls.addAll(importedUrls)
+            val stats = viewModel.importFromUri(context, it)
+            val newUrls = stats.links.filter { !urls.contains(it) }
+            urls.addAll(newUrls)
+            
+            val message = "Detected: ${stats.detectedCount} Links\nDuplicates Removed: ${stats.duplicatesRemoved}"
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -53,7 +63,7 @@ fun CreateTaskScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Create Package", fontWeight = FontWeight.ExtraBold) },
+                title = { Text("MDF Import Center", fontWeight = FontWeight.ExtraBold) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Back")
@@ -68,98 +78,140 @@ fun CreateTaskScreen(
                 .padding(innerPadding)
                 .fillMaxSize()
                 .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp)
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
+            // Category Selection (Silver/Dark/White Style)
             Column {
-                Text(text = "Project Name", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "CATEGORY FOCUS", 
+                    style = MaterialTheme.typography.labelSmall, 
+                    fontWeight = FontWeight.Bold, 
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 4.dp)
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PremiumCategoryChip("Category A", selectedCategory == "Category A", Modifier.weight(1f)) { selectedCategory = "Category A" }
+                    PremiumCategoryChip("Category B", selectedCategory == "Category B", Modifier.weight(1f)) { selectedCategory = "Category B" }
+                }
+            }
+
+            // Project Info
+            Column {
+                Text(
+                    text = "PROJECT IDENTIFIER", 
+                    style = MaterialTheme.typography.labelSmall, 
+                    fontWeight = FontWeight.Bold, 
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 4.dp)
+                )
+                Spacer(modifier = Modifier.height(10.dp))
                 OutlinedTextField(
                     value = taskName,
                     onValueChange = { taskName = it },
-                    placeholder = { Text("e.g., Q4 Marketing Links") },
+                    placeholder = { Text("e.g., MDF Verification Batch 1") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = MaterialTheme.colorScheme.surface,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                     )
                 )
             }
 
+            // Glass Import Options
             PremiumCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f), RoundedCornerShape(8.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Default.Link, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
                         Text(
-                            text = "Import List (${urls.size})",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            text = "IMPORT SOURCES", 
+                            style = MaterialTheme.typography.labelSmall, 
+                            fontWeight = FontWeight.Bold, 
+                            color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.weight(1f)
                         )
-                        IconButton(
+                        if (pasteContent.isNotBlank()) {
+                            TextButton(onClick = { 
+                                val extracted = viewModel.extractUrls(pasteContent)
+                                val initialCount = extracted.size
+                                val newOnes = extracted.distinct().filter { !urls.contains(it) }
+                                urls.addAll(newOnes)
+                                val dupes = initialCount - newOnes.size
+                                Toast.makeText(context, "Detected: $initialCount, Added: ${newOnes.size}, Duplicates: $dupes", Toast.LENGTH_SHORT).show()
+                                pasteContent = ""
+                            }) {
+                                Text("Process Paste", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                    
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Button(
                             onClick = { filePickerLauncher.launch("text/plain") },
-                            colors = IconButtonDefaults.iconButtonColors(containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f))
+                            modifier = Modifier.weight(1f).height(50.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = SilverMetallic.copy(alpha = 0.2f), 
+                                contentColor = DarkCharcoal
+                            )
                         ) {
-                            Icon(Icons.Default.FileUpload, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Upload TXT", style = MaterialTheme.typography.labelLarge)
                         }
                     }
 
                     OutlinedTextField(
-                        value = currentUrl,
-                        onValueChange = { currentUrl = it },
-                        placeholder = { Text("Add manual URL") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        trailingIcon = {
-                            if (currentUrl.isNotBlank()) {
-                                IconButton(onClick = {
-                                    urls.add(currentUrl)
-                                    currentUrl = ""
-                                }) {
-                                    Icon(Icons.Default.AddCircle, contentDescription = "Add", tint = MaterialTheme.colorScheme.primary)
-                                }
-                            }
-                        }
+                        value = pasteContent,
+                        onValueChange = { pasteContent = it },
+                        placeholder = { Text("Paste bulk links or text with URLs...") },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp, max = 150.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surface,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                        )
                     )
                 }
             }
 
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                items(urls.asReversed()) { url ->
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 1.dp,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+            // Preview Section
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
+                    Text(
+                        text = "DETECTED LINKS (${urls.size})", 
+                        style = MaterialTheme.typography.labelSmall, 
+                        fontWeight = FontWeight.Bold, 
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (urls.isNotEmpty()) {
+                        IconButton(onClick = { urls.clear() }, modifier = Modifier.size(24.dp)) {
+                            Icon(Icons.Default.DeleteSweep, contentDescription = "Clear All", tint = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+                
+                Spacer(modifier = Modifier.height(8.dp))
+                
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(urls.asReversed().take(100)) { url ->
+                        PreviewLinkItem(url = url) { urls.remove(url) }
+                    }
+                    if (urls.size > 100) {
+                        item {
                             Text(
-                                text = url,
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.bodySmall,
-                                maxLines = 1,
+                                text = "And ${urls.size - 100} more links...",
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            IconButton(onClick = { urls.remove(url) }, modifier = Modifier.size(24.dp)) {
-                                Icon(Icons.Default.Close, contentDescription = "Remove", tint = MaterialTheme.colorScheme.error.copy(alpha = 0.6f))
-                            }
                         }
                     }
                 }
@@ -175,11 +227,60 @@ fun CreateTaskScreen(
             }
 
             PremiumIOSButton(
-                text = "INITIALIZE PACKAGE",
+                text = "INITIALIZE ${urls.size} LINKS",
                 icon = Icons.Default.RocketLaunch,
-                onClick = { viewModel.createTask(taskName, urls) },
+                onClick = { viewModel.createTask(taskName, urls, selectedCategory) },
                 modifier = Modifier.fillMaxWidth(),
                 enabled = taskName.isNotBlank() && urls.isNotEmpty()
+            )
+        }
+    }
+}
+
+@Composable
+fun PreviewLinkItem(url: String, onRemove: () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = url,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            IconButton(onClick = onRemove, modifier = Modifier.size(24.dp)) {
+                Icon(Icons.Default.Close, contentDescription = "Remove", tint = MaterialTheme.colorScheme.error.copy(alpha = 0.4f))
+            }
+        }
+    }
+}
+
+@Composable
+fun PremiumCategoryChip(label: String, isSelected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Surface(
+        modifier = modifier
+            .height(54.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
+        color = if (isSelected) DarkCharcoal else MaterialTheme.colorScheme.surface,
+        border = if (isSelected) null else androidx.compose.foundation.BorderStroke(1.dp, SilverMetallic.copy(alpha = 0.5f))
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = label,
+                color = if (isSelected) Color.White else DarkCharcoal,
+                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                style = MaterialTheme.typography.labelLarge
             )
         }
     }

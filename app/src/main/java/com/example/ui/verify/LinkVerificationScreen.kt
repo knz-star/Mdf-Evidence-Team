@@ -18,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -30,6 +31,10 @@ import java.io.File
 
 import com.example.ui.components.PremiumCard
 import com.example.ui.components.PremiumIOSButton
+import com.example.ui.components.GlassCard
+import com.example.ui.theme.DarkCharcoal
+import com.example.ui.theme.SilverMetallic
+import com.example.ui.theme.PremiumWhite
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -51,134 +56,141 @@ fun LinkVerificationScreen(
         uri?.let { viewModel.addScreenshot(context, it) }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Verify Evidence", fontWeight = FontWeight.ExtraBold) },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+    Box(modifier = Modifier.fillMaxSize().background(
+        Brush.verticalGradient(colors = listOf(DarkCharcoal, Color(0xFF1E1E1E), DarkCharcoal))
+    )) {
+        Scaffold(
+            containerColor = Color.Transparent,
+            topBar = {
+                TopAppBar(
+                    title = { Text("Evidence Verification", fontWeight = FontWeight.ExtraBold, color = PremiumWhite) },
+                    navigationIcon = {
+                        IconButton(onClick = onNavigateBack) {
+                            Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = PremiumWhite)
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
                 )
-            )
-        }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .padding(innerPadding)
-                .fillMaxSize()
-                .verticalScroll(scrollState)
-                .padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp)
-        ) {
-            link?.let { currentLink ->
-                // Link Info Card
-                Box(modifier = Modifier.padding(horizontal = 20.dp)) {
-                    PremiumCard(
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f), RoundedCornerShape(10.dp)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Default.Link, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            }
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .padding(innerPadding)
+                    .fillMaxSize()
+                    .verticalScroll(scrollState)
+                    .padding(bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(24.dp)
+            ) {
+                link?.let { currentLink ->
+                    // Link Info Glass Card
+                    Box(modifier = Modifier.padding(horizontal = 20.dp)) {
+                        GlassCard(modifier = Modifier.fillMaxWidth()) {
+                            Column {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .background(PremiumWhite.copy(alpha = 0.1f), RoundedCornerShape(12.dp)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Default.Link, contentDescription = null, tint = PremiumWhite)
+                                    }
+                                    Spacer(modifier = Modifier.width(16.dp))
+                                    Text(
+                                        text = currentLink.mdfId,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = PremiumWhite
+                                    )
                                 }
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Text(
-                                    text = currentLink.mdfId,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold
+                                
+                                Spacer(modifier = Modifier.height(24.dp))
+                                
+                                Surface(
+                                    color = PremiumWhite.copy(alpha = 0.05f),
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, PremiumWhite.copy(alpha = 0.1f))
+                                ) {
+                                    Text(
+                                        text = currentLink.url,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        modifier = Modifier.padding(16.dp),
+                                        color = SilverMetallic
+                                    )
+                                }
+                                
+                                Spacer(modifier = Modifier.height(28.dp))
+                                
+                                PremiumIOSButton(
+                                    text = "OPEN BROWSER",
+                                    icon = Icons.Default.OpenInNew,
+                                    onClick = { viewModel.openLink(context, currentLink.url) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    containerColor = PremiumWhite,
+                                    contentColor = DarkCharcoal
                                 )
                             }
-                            
-                            Spacer(modifier = Modifier.height(20.dp))
-                            
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    text = currentLink.url,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.padding(16.dp),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    }
+
+                    if (!showWorkingForm && !showNotWorkingForm) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            Text(
+                                text = "VERIFICATION RESULT",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = SilverMetallic,
+                                modifier = Modifier.padding(start = 4.dp)
+                            )
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                VerificationModeButton(
+                                    text = "WORKING",
+                                    icon = Icons.Default.CheckCircle,
+                                    color = Color(0xFF34C759),
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { showWorkingForm = true }
+                                )
+                                VerificationModeButton(
+                                    text = "FAILED",
+                                    icon = Icons.Default.Cancel,
+                                    color = Color(0xFFFF3B30),
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { showNotWorkingForm = true }
                                 )
                             }
-                            
-                            Spacer(modifier = Modifier.height(24.dp))
-                            
-                            PremiumIOSButton(
-                                text = "OPEN IN BROWSER",
-                                icon = Icons.Default.OpenInNew,
-                                onClick = { viewModel.openLink(context, currentLink.url) },
-                                modifier = Modifier.fillMaxWidth()
+                        }
+                    }
+
+                    if (showWorkingForm) {
+                        Box(modifier = Modifier.padding(horizontal = 20.dp)) {
+                            WorkingForm(
+                                screenshots = screenshots,
+                                onAddScreenshot = { photoPickerLauncher.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                                onComplete = { category, postUrl, notes ->
+                                    viewModel.markWorking(category, postUrl, notes)
+                                    onNavigateBack()
+                                },
+                                onCancel = { showWorkingForm = false }
                             )
                         }
                     }
-                }
 
-                if (!showWorkingForm && !showNotWorkingForm) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        Text(
-                            text = "Select Verification Result",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            VerificationModeButton(
-                                text = "WORKING",
-                                icon = Icons.Default.CheckCircle,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.weight(1f),
-                                onClick = { showWorkingForm = true }
-                            )
-                            VerificationModeButton(
-                                text = "FAILED",
-                                icon = Icons.Default.Cancel,
-                                color = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.weight(1f),
-                                onClick = { showNotWorkingForm = true }
+                    if (showNotWorkingForm) {
+                        Box(modifier = Modifier.padding(horizontal = 20.dp)) {
+                            NotWorkingForm(
+                                screenshots = screenshots,
+                                onAddScreenshot = { photoPickerLauncher.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                                onComplete = { reason, notes ->
+                                    viewModel.markNotWorking(reason, notes)
+                                    onNavigateBack()
+                                },
+                                onCancel = { showNotWorkingForm = false }
                             )
                         }
-                    }
-                }
-
-                if (showWorkingForm) {
-                    Box(modifier = Modifier.padding(horizontal = 20.dp)) {
-                        WorkingForm(
-                            screenshots = screenshots,
-                            onAddScreenshot = { photoPickerLauncher.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                            onComplete = { category, postUrl, notes ->
-                                viewModel.markWorking(category, postUrl, notes)
-                                onNavigateBack()
-                            },
-                            onCancel = { showWorkingForm = false }
-                        )
-                    }
-                }
-
-                if (showNotWorkingForm) {
-                    Box(modifier = Modifier.padding(horizontal = 20.dp)) {
-                        NotWorkingForm(
-                            screenshots = screenshots,
-                            onAddScreenshot = { photoPickerLauncher.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                            onComplete = { reason, notes ->
-                                viewModel.markNotWorking(reason, notes)
-                                onNavigateBack()
-                            },
-                            onCancel = { showNotWorkingForm = false }
-                        )
                     }
                 }
             }
@@ -194,18 +206,20 @@ fun VerificationModeButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    PremiumCard(
-        modifier = modifier,
-        containerColor = color.copy(alpha = 0.08f),
-        onClick = onClick
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(24.dp))
+            .clickable(onClick = onClick),
+        color = color.copy(alpha = 0.1f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, color.copy(alpha = 0.2f))
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.padding(24.dp).fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Icon(imageVector = icon, contentDescription = null, tint = color, modifier = Modifier.size(32.dp))
-            Spacer(modifier = Modifier.height(12.dp))
+            Icon(imageVector = icon, contentDescription = null, tint = color, modifier = Modifier.size(36.dp))
+            Spacer(modifier = Modifier.height(14.dp))
             Text(text = text, style = MaterialTheme.typography.labelLarge, color = color, fontWeight = FontWeight.ExtraBold)
         }
     }
@@ -222,60 +236,74 @@ fun WorkingForm(
     var postUrl by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
 
-    PremiumCard(modifier = Modifier.fillMaxWidth()) {
+    GlassCard(modifier = Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            Text(text = "Working Details", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(text = "VALIDATION SUCCESS", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = Color(0xFF34C759))
             
             ScreenshotSection(screenshots, onAddScreenshot)
 
-            // Category Selection (Premium Chips)
+            // Category Selection (Premium iOS Chips)
             Column {
-                Text(text = "Verification Type", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(text = "CLASSIFICATION", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = SilverMetallic)
                 Spacer(modifier = Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PremiumChoiceChip(selected = category == "Category A", text = "Category A", onClick = { category = "Category A" })
-                    PremiumChoiceChip(selected = category == "Category B", text = "Category B", onClick = { category = "Category B" })
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PremiumChoiceChip(selected = category == "Category A", text = "Category A", onClick = { category = "Category A" }, modifier = Modifier.weight(1f))
+                    PremiumChoiceChip(selected = category == "Category B", text = "Category B", onClick = { category = "Category B" }, modifier = Modifier.weight(1f))
                 }
             }
             
             OutlinedTextField(
                 value = postUrl,
                 onValueChange = { postUrl = it },
-                label = { Text("Post URL (Optional)") },
+                label = { Text("Evidence Post URL") },
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp)
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = PremiumWhite,
+                    unfocusedTextColor = PremiumWhite,
+                    focusedBorderColor = PremiumWhite,
+                    unfocusedBorderColor = SilverMetallic.copy(alpha = 0.3f)
+                )
             )
 
             OutlinedTextField(
                 value = notes,
                 onValueChange = { notes = it },
-                label = { Text("Notes (Optional)") },
+                label = { Text("Notes & Observations") },
                 modifier = Modifier.fillMaxWidth(),
                 minLines = 3,
-                shape = RoundedCornerShape(16.dp)
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = PremiumWhite,
+                    unfocusedTextColor = PremiumWhite,
+                    focusedBorderColor = PremiumWhite,
+                    unfocusedBorderColor = SilverMetallic.copy(alpha = 0.3f)
+                )
             )
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 PremiumIOSButton(
-                    text = "CANCEL",
+                    text = "BACK",
                     onClick = onCancel,
                     modifier = Modifier.weight(1f),
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    containerColor = PremiumWhite.copy(alpha = 0.1f),
+                    contentColor = PremiumWhite
                 )
                 PremiumIOSButton(
-                    text = "COMPLETE",
+                    text = "SUBMIT",
                     icon = Icons.Default.Check,
                     onClick = { onComplete(category, postUrl, notes) },
                     modifier = Modifier.weight(1f),
-                    enabled = screenshots.isNotEmpty()
+                    enabled = screenshots.isNotEmpty(),
+                    containerColor = Color(0xFF34C759),
+                    contentColor = Color.White
                 )
             }
             
             if (screenshots.isEmpty()) {
                 Text(
-                    text = "Please add at least one screenshot evidence",
-                    color = MaterialTheme.colorScheme.error,
+                    text = "Evidence screenshot is mandatory",
+                    color = Color(0xFFFF3B30),
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.align(Alignment.CenterHorizontally)
                 )
@@ -285,21 +313,21 @@ fun WorkingForm(
 }
 
 @Composable
-fun PremiumChoiceChip(selected: Boolean, text: String, onClick: () -> Unit) {
+fun PremiumChoiceChip(selected: Boolean, text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .clickable(onClick = onClick)
-            .height(40.dp),
-        shape = RoundedCornerShape(20.dp),
-        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            .height(50.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = if (selected) PremiumWhite else PremiumWhite.copy(alpha = 0.05f),
+        border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, SilverMetallic.copy(alpha = 0.3f))
     ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 20.dp)) {
+        Box(contentAlignment = Alignment.Center) {
             Text(
                 text = text,
-                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (selected) DarkCharcoal else SilverMetallic,
                 style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium
             )
         }
     }
@@ -317,9 +345,9 @@ fun NotWorkingForm(
     val reasons = listOf("Removed", "Deleted", "Suspended", "Not Available", "Other")
     var expanded by remember { mutableStateOf(false) }
 
-    PremiumCard(modifier = Modifier.fillMaxWidth()) {
+    GlassCard(modifier = Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            Text(text = "Failed Verification", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+            Text(text = "FAILURE REPORT", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = Color(0xFFFF3B30))
             
             ScreenshotSection(screenshots, onAddScreenshot)
 
@@ -327,15 +355,21 @@ fun NotWorkingForm(
                 OutlinedTextField(
                     value = reason,
                     onValueChange = {},
-                    label = { Text("Reason for Failure") },
+                    label = { Text("Reason Code") },
                     modifier = Modifier.fillMaxWidth(),
                     readOnly = true,
                     shape = RoundedCornerShape(16.dp),
                     trailingIcon = {
                         IconButton(onClick = { expanded = true }) {
-                            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = PremiumWhite)
                         }
-                    }
+                    },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = PremiumWhite,
+                        unfocusedTextColor = PremiumWhite,
+                        focusedBorderColor = PremiumWhite,
+                        unfocusedBorderColor = SilverMetallic.copy(alpha = 0.3f)
+                    )
                 )
                 DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                     reasons.forEach { r ->
@@ -353,33 +387,41 @@ fun NotWorkingForm(
             OutlinedTextField(
                 value = notes,
                 onValueChange = { notes = it },
-                label = { Text("Notes (Optional)") },
+                label = { Text("Incident Notes") },
                 modifier = Modifier.fillMaxWidth(),
                 minLines = 3,
-                shape = RoundedCornerShape(16.dp)
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = PremiumWhite,
+                    unfocusedTextColor = PremiumWhite,
+                    focusedBorderColor = PremiumWhite,
+                    unfocusedBorderColor = SilverMetallic.copy(alpha = 0.3f)
+                )
             )
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 PremiumIOSButton(
-                    text = "CANCEL",
+                    text = "BACK",
                     onClick = onCancel,
                     modifier = Modifier.weight(1f),
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    containerColor = PremiumWhite.copy(alpha = 0.1f),
+                    contentColor = PremiumWhite
                 )
                 PremiumIOSButton(
-                    text = "COMPLETE",
+                    text = "SUBMIT",
                     icon = Icons.Default.Check,
                     onClick = { onComplete(reason, notes) },
                     modifier = Modifier.weight(1f),
-                    enabled = screenshots.isNotEmpty()
+                    enabled = screenshots.isNotEmpty(),
+                    containerColor = Color(0xFFFF3B30),
+                    contentColor = Color.White
                 )
             }
             
             if (screenshots.isEmpty()) {
                 Text(
-                    text = "Please add at least one screenshot evidence",
-                    color = MaterialTheme.colorScheme.error,
+                    text = "Failure evidence screenshot required",
+                    color = Color(0xFFFF3B30),
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.align(Alignment.CenterHorizontally)
                 )
@@ -395,25 +437,25 @@ fun ScreenshotSection(
 ) {
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(text = "Evidence Gallery", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            Text(text = "EVIDENCE GALLERY", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = SilverMetallic)
             Spacer(modifier = Modifier.weight(1f))
             TextButton(onClick = onAddScreenshot) {
-                Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(20.dp))
+                Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(18.dp), tint = PremiumWhite)
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Add", fontWeight = FontWeight.Bold)
+                Text("ADD", fontWeight = FontWeight.ExtraBold, color = PremiumWhite)
             }
         }
         
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(10.dp))
         
         if (screenshots.isNotEmpty()) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(screenshots) { screenshot ->
                     Box(
                         modifier = Modifier
-                            .size(110.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                            .size(120.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .border(1.dp, PremiumWhite.copy(alpha = 0.1f), RoundedCornerShape(18.dp))
                     ) {
                         AsyncImage(
                             model = File(screenshot.filePath),
@@ -428,16 +470,16 @@ fun ScreenshotSection(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(100.dp),
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f),
-                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                    .height(110.dp),
+                shape = RoundedCornerShape(18.dp),
+                color = PremiumWhite.copy(alpha = 0.05f),
+                border = androidx.compose.foundation.BorderStroke(1.dp, PremiumWhite.copy(alpha = 0.1f))
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Default.Image, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(text = "No Screenshots", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
+                        Icon(Icons.Default.Image, contentDescription = null, tint = SilverMetallic.copy(alpha = 0.3f))
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(text = "No evidence captured", style = MaterialTheme.typography.labelSmall, color = SilverMetallic.copy(alpha = 0.4f))
                     }
                 }
             }

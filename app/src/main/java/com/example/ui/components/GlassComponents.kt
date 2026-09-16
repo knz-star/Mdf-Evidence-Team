@@ -26,6 +26,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.GlassDark
 import com.example.ui.theme.GlassWhite
+import com.example.ui.theme.GlassSilver
+import com.example.ui.theme.SilverMetallic
+import com.example.ui.theme.DarkCharcoal
+import com.example.ui.theme.PremiumWhite
 import kotlin.math.roundToInt
 
 @Composable
@@ -38,19 +42,52 @@ fun GlassCard(
     
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(24.dp)),
+            .clip(RoundedCornerShape(28.dp)),
         color = bgColor,
-        tonalElevation = 8.dp,
-        shadowElevation = 2.dp,
+        tonalElevation = 0.dp,
+        shadowElevation = 8.dp,
         border = androidx.compose.foundation.BorderStroke(
             0.5.dp, 
-            if (isDark) Color.White.copy(alpha = 0.1f) else Color.Black.copy(alpha = 0.05f)
+            if (isDark) Color.White.copy(alpha = 0.1f) else SilverMetallic.copy(alpha = 0.3f)
         )
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(20.dp),
             content = content
         )
+    }
+}
+
+@Composable
+fun GlassButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    val isDark = isSystemInDarkTheme()
+    val bgColor = if (isDark) Color.White.copy(alpha = 0.1f) else GlassSilver
+    val contentColor = if (isDark) Color.White else DarkCharcoal
+    
+    Surface(
+        modifier = modifier
+            .height(56.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(enabled = enabled, onClick = onClick),
+        color = bgColor,
+        border = androidx.compose.foundation.BorderStroke(
+            0.5.dp, 
+            if (isDark) Color.White.copy(alpha = 0.2f) else Color.Black.copy(alpha = 0.1f)
+        )
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 24.dp)) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = contentColor
+            )
+        }
     }
 }
 
@@ -74,7 +111,7 @@ fun SwipeToConfirmButton(
             .width(buttonWidth)
             .height(64.dp)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)),
+            .background(Color.White.copy(alpha = 0.1f)),
         contentAlignment = Alignment.CenterStart
     ) {
         Text(
@@ -84,7 +121,7 @@ fun SwipeToConfirmButton(
                 .graphicsLayer(alpha = 1f - (swipeProgress * 2f).coerceIn(0f, 1f)),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            color = Color.White,
             fontWeight = FontWeight.Bold
         )
 
@@ -94,7 +131,7 @@ fun SwipeToConfirmButton(
                 .padding(padding)
                 .size(thumbSize)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary)
+                .background(Color.White)
                 .pointerInput(Unit) {
                     detectHorizontalDragGestures(
                         onDragEnd = {
@@ -118,7 +155,7 @@ fun SwipeToConfirmButton(
             Icon(
                 imageVector = Icons.Default.ChevronRight,
                 contentDescription = null,
-                tint = Color.White
+                tint = DarkCharcoal
             )
         }
     }
@@ -129,12 +166,6 @@ fun isSystemInDarkTheme(): Boolean {
     return androidx.compose.foundation.isSystemInDarkTheme()
 }
 
-// Deprecated in M3, so we use custom swipe logic or anchors
-// But for "Swipeable" we often need external library or custom logic.
-// I'll implement a more modern version using draggable or similar if swipeable is restricted.
-// Actually, I'll use a standard M3 Button for now and style it heavily, 
-// OR I'll use a custom draggable modifier.
-
 @Composable
 fun PremiumCard(
     modifier: Modifier = Modifier,
@@ -144,14 +175,14 @@ fun PremiumCard(
 ) {
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(28.dp))
             .let { if (onClick != null) it.clickable(onClick = onClick) else it },
         color = containerColor,
         tonalElevation = 0.dp,
         shadowElevation = 4.dp,
         border = androidx.compose.foundation.BorderStroke(
             1.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.1f)
         )
     ) {
         Column(
@@ -218,7 +249,7 @@ fun PremiumIOSButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.primary,
-    contentColor: Color = Color.White,
+    contentColor: Color = MaterialTheme.colorScheme.onPrimary,
     enabled: Boolean = true
 ) {
     Button(
