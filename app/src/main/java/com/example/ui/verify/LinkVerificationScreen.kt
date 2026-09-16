@@ -51,9 +51,9 @@ fun LinkVerificationScreen(
     var showNotWorkingForm by remember { mutableStateOf(false) }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        uri?.let { viewModel.addScreenshot(context, it) }
+        contract = ActivityResultContracts.PickMultipleVisualMedia()
+    ) { uris ->
+        uris.forEach { viewModel.addScreenshot(context, it) }
     }
 
     Box(modifier = Modifier.fillMaxSize().background(

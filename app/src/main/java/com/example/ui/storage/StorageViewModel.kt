@@ -25,8 +25,31 @@ class StorageViewModel(private val repository: AppRepository) : ViewModel() {
             val zipSize = getFolderSize(zipDir)
             val dbSize = if (dbFile.exists()) dbFile.length() else 0L
 
-            _stats.value = StorageStats(screenshotSize, dbSize, zipSize)
+            val prefs = context.getSharedPreferences("mdf_prefs", Context.MODE_PRIVATE)
+            val exportFolderUri = prefs.getString("export_folder_uri", null)
+
+            _stats.value = StorageStats(screenshotSize, dbSize, zipSize, exportFolderUri)
         }
+    }
+
+    fun saveExportFolder(context: Context, uri: android.net.Uri) {
+        try {
+            context.contentResolver.takePersistableUriPermission(
+                uri,
+                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+            val prefs = context.getSharedPreferences("mdf_prefs", Context.MODE_PRIVATE)
+            prefs.edit().putString("export_folder_uri", uri.toString()).apply()
+            loadStats(context)
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    fun clearExportFolder(context: Context) {
+        val prefs = context.getSharedPreferences("mdf_prefs", Context.MODE_PRIVATE)
+        prefs.edit().remove("export_folder_uri").apply()
+        loadStats(context)
     }
 
     fun clearTempFiles(context: Context) {
@@ -55,7 +78,8 @@ class StorageViewModel(private val repository: AppRepository) : ViewModel() {
     data class StorageStats(
         val screenshotsSize: Long = 0,
         val databaseSize: Long = 0,
-        val zipsSize: Long = 0
+        val zipsSize: Long = 0,
+        val exportFolderUri: String? = null
     )
 }
 

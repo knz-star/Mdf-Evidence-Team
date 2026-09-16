@@ -10,22 +10,26 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-import com.example.ui.components.PremiumCard
+import com.example.ui.components.GlassCard
 import com.example.ui.components.PremiumIOSButton
 import com.example.ui.theme.DarkCharcoal
+import com.example.ui.theme.PremiumWhite
 import com.example.ui.theme.SilverMetallic
+import com.example.ui.theme.AccentBlue
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -60,157 +64,178 @@ fun CreateTaskScreen(
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("MDF Import Center", fontWeight = FontWeight.ExtraBold) },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(DarkCharcoal, Color(0xFF1C1C1E), DarkCharcoal)
+                )
             )
-        }
-    ) { innerPadding ->
+    ) {
         Column(
             modifier = Modifier
-                .padding(innerPadding)
                 .fillMaxSize()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+                .padding(horizontal = 20.dp)
         ) {
-            // Category Selection (Silver/Dark/White Style)
-            Column {
-                Text(
-                    text = "CATEGORY FOCUS", 
-                    style = MaterialTheme.typography.labelSmall, 
-                    fontWeight = FontWeight.Bold, 
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 4.dp)
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PremiumCategoryChip("Category A", selectedCategory == "Category A", Modifier.weight(1f)) { selectedCategory = "Category A" }
-                    PremiumCategoryChip("Category B", selectedCategory == "Category B", Modifier.weight(1f)) { selectedCategory = "Category B" }
+            Spacer(modifier = Modifier.height(48.dp))
+            
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onNavigateBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = PremiumWhite)
                 }
-            }
-
-            // Project Info
-            Column {
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "PROJECT IDENTIFIER", 
-                    style = MaterialTheme.typography.labelSmall, 
-                    fontWeight = FontWeight.Bold, 
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 4.dp)
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = taskName,
-                    onValueChange = { taskName = it },
-                    placeholder = { Text("e.g., MDF Verification Batch 1") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surface,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
+                    text = "Import Evidence",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = PremiumWhite,
+                    fontWeight = FontWeight.ExtraBold
                 )
             }
 
-            // Glass Import Options
-            PremiumCard(modifier = Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+            Spacer(modifier = Modifier.height(24.dp))
+
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(24.dp),
+                contentPadding = PaddingValues(bottom = 32.dp)
+            ) {
+                // Category Selection
+                item {
+                    Column {
                         Text(
-                            text = "IMPORT SOURCES", 
+                            text = "CATEGORY FOCUS", 
                             style = MaterialTheme.typography.labelSmall, 
-                            fontWeight = FontWeight.Bold, 
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.weight(1f)
+                            fontWeight = FontWeight.ExtraBold, 
+                            color = SilverMetallic,
+                            modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)
                         )
-                        if (pasteContent.isNotBlank()) {
-                            TextButton(onClick = { 
-                                val extracted = viewModel.extractUrls(pasteContent)
-                                val initialCount = extracted.size
-                                val newOnes = extracted.distinct().filter { !urls.contains(it) }
-                                urls.addAll(newOnes)
-                                val dupes = initialCount - newOnes.size
-                                Toast.makeText(context, "Detected: $initialCount, Added: ${newOnes.size}, Duplicates: $dupes", Toast.LENGTH_SHORT).show()
-                                pasteContent = ""
-                            }) {
-                                Text("Process Paste", fontWeight = FontWeight.Bold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            PremiumCategoryChip("Category A", selectedCategory == "Category A", Modifier.weight(1f)) { selectedCategory = "Category A" }
+                            PremiumCategoryChip("Category B", selectedCategory == "Category B", Modifier.weight(1f)) { selectedCategory = "Category B" }
+                        }
+                    }
+                }
+
+                // Project Info
+                item {
+                    Column {
+                        Text(
+                            text = "OPERATION NAME", 
+                            style = MaterialTheme.typography.labelSmall, 
+                            fontWeight = FontWeight.ExtraBold, 
+                            color = SilverMetallic,
+                            modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)
+                        )
+                        OutlinedTextField(
+                            value = taskName,
+                            onValueChange = { taskName = it },
+                            placeholder = { Text("e.g., MDF Verification Batch 1", color = SilverMetallic.copy(alpha = 0.3f)) },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            shape = RoundedCornerShape(20.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = Color.White.copy(alpha = 0.05f),
+                                unfocusedContainerColor = Color.White.copy(alpha = 0.05f),
+                                focusedBorderColor = SilverMetallic,
+                                unfocusedBorderColor = Color.White.copy(alpha = 0.1f),
+                                focusedTextColor = PremiumWhite,
+                                unfocusedTextColor = PremiumWhite
+                            )
+                        )
+                    }
+                }
+
+                // Import Options
+                item {
+                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "BULK IMPORT", 
+                                    style = MaterialTheme.typography.labelSmall, 
+                                    fontWeight = FontWeight.ExtraBold, 
+                                    color = PremiumWhite,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                
+                                IconButton(onClick = { filePickerLauncher.launch("text/plain") }) {
+                                    Icon(Icons.Default.FileUpload, contentDescription = "Upload File", tint = AccentBlue)
+                                }
+                            }
+                            
+                            OutlinedTextField(
+                                value = pasteContent,
+                                onValueChange = { pasteContent = it },
+                                placeholder = { Text("Paste text containing URLs here...", color = SilverMetallic.copy(alpha = 0.3f)) },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 200.dp),
+                                shape = RoundedCornerShape(20.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = Color.Black.copy(alpha = 0.2f),
+                                    unfocusedContainerColor = Color.Black.copy(alpha = 0.2f),
+                                    focusedBorderColor = Color.White.copy(alpha = 0.1f),
+                                    unfocusedBorderColor = Color.White.copy(alpha = 0.05f),
+                                    focusedTextColor = PremiumWhite,
+                                    unfocusedTextColor = PremiumWhite
+                                )
+                            )
+
+                            if (pasteContent.isNotBlank()) {
+                                PremiumIOSButton(
+                                    text = "EXTRACT URLS",
+                                    icon = Icons.Default.AutoFixHigh,
+                                    onClick = { 
+                                        val extracted = viewModel.extractUrls(pasteContent)
+                                        val initialCount = extracted.size
+                                        val newOnes = extracted.distinct().filter { !urls.contains(it) }
+                                        urls.addAll(newOnes)
+                                        val dupes = initialCount - newOnes.size
+                                        Toast.makeText(context, "Detected: $initialCount, Added: ${newOnes.size}, Duplicates: $dupes", Toast.LENGTH_SHORT).show()
+                                        pasteContent = ""
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    containerColor = SilverMetallic,
+                                    contentColor = DarkCharcoal
+                                )
                             }
                         }
                     }
-                    
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button(
-                            onClick = { filePickerLauncher.launch("text/plain") },
-                            modifier = Modifier.weight(1f).height(50.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = SilverMetallic.copy(alpha = 0.2f), 
-                                contentColor = DarkCharcoal
-                            )
-                        ) {
-                            Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Upload TXT", style = MaterialTheme.typography.labelLarge)
+                }
+
+                // Preview Section
+                if (urls.isNotEmpty()) {
+                    item {
+                        Column {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
+                                Text(
+                                    text = "READY FOR INITIALIZATION (${urls.size})", 
+                                    style = MaterialTheme.typography.labelSmall, 
+                                    fontWeight = FontWeight.ExtraBold, 
+                                    color = SilverMetallic,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(onClick = { urls.clear() }, modifier = Modifier.size(24.dp)) {
+                                    Icon(Icons.Default.DeleteSweep, contentDescription = "Clear All", tint = Color(0xFFFF453A))
+                                }
+                            }
+                            
+                            Spacer(modifier = Modifier.height(12.dp))
                         }
                     }
 
-                    OutlinedTextField(
-                        value = pasteContent,
-                        onValueChange = { pasteContent = it },
-                        placeholder = { Text("Paste bulk links or text with URLs...") },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp, max = 150.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surface,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surface
-                        )
-                    )
-                }
-            }
-
-            // Preview Section
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
-                    Text(
-                        text = "DETECTED LINKS (${urls.size})", 
-                        style = MaterialTheme.typography.labelSmall, 
-                        fontWeight = FontWeight.Bold, 
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (urls.isNotEmpty()) {
-                        IconButton(onClick = { urls.clear() }, modifier = Modifier.size(24.dp)) {
-                            Icon(Icons.Default.DeleteSweep, contentDescription = "Clear All", tint = MaterialTheme.colorScheme.error)
-                        }
-                    }
-                }
-                
-                Spacer(modifier = Modifier.height(8.dp))
-                
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(urls.asReversed().take(100)) { url ->
+                    items(urls.asReversed().take(50)) { url ->
                         PreviewLinkItem(url = url) { urls.remove(url) }
+                        Spacer(modifier = Modifier.height(8.dp))
                     }
-                    if (urls.size > 100) {
+                    
+                    if (urls.size > 50) {
                         item {
                             Text(
-                                text = "And ${urls.size - 100} more links...",
+                                text = "And ${urls.size - 50} more links...",
                                 modifier = Modifier.fillMaxWidth().padding(12.dp),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = SilverMetallic.copy(alpha = 0.4f),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
                             )
                         }
                     }
@@ -220,18 +245,18 @@ fun CreateTaskScreen(
             if (uiState is CreateTaskUiState.Error) {
                 Text(
                     text = (uiState as CreateTaskUiState.Error).message,
-                    color = MaterialTheme.colorScheme.error,
+                    color = Color(0xFFFF453A),
                     style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 8.dp)
                 )
             }
 
             PremiumIOSButton(
-                text = "INITIALIZE ${urls.size} LINKS",
-                icon = Icons.Default.RocketLaunch,
+                text = "INITIALIZE PACKAGE",
+                icon = Icons.Default.Shield,
                 onClick = { viewModel.createTask(taskName, urls, selectedCategory) },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = taskName.isNotBlank() && urls.isNotEmpty()
+                modifier = Modifier.fillMaxWidth().padding(bottom = 32.dp),
+                enabled = taskName.isNotBlank() && urls.isNotEmpty() && uiState !is CreateTaskUiState.Loading
             )
         }
     }
@@ -241,25 +266,25 @@ fun CreateTaskScreen(
 fun PreviewLinkItem(url: String, onRemove: () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
+        shape = RoundedCornerShape(16.dp),
+        color = Color.White.copy(alpha = 0.05f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.05f))
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
-            Spacer(modifier = Modifier.width(10.dp))
+            Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(16.dp), tint = SilverMetallic.copy(alpha = 0.3f))
+            Spacer(modifier = Modifier.width(12.dp))
             Text(
                 text = url,
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 1,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = PremiumWhite.copy(alpha = 0.8f)
             )
             IconButton(onClick = onRemove, modifier = Modifier.size(24.dp)) {
-                Icon(Icons.Default.Close, contentDescription = "Remove", tint = MaterialTheme.colorScheme.error.copy(alpha = 0.4f))
+                Icon(Icons.Default.Close, contentDescription = "Remove", tint = SilverMetallic.copy(alpha = 0.2f), modifier = Modifier.size(14.dp))
             }
         }
     }
@@ -272,14 +297,14 @@ fun PremiumCategoryChip(label: String, isSelected: Boolean, modifier: Modifier =
             .height(54.dp)
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
-        color = if (isSelected) DarkCharcoal else MaterialTheme.colorScheme.surface,
-        border = if (isSelected) null else androidx.compose.foundation.BorderStroke(1.dp, SilverMetallic.copy(alpha = 0.5f))
+        color = if (isSelected) SilverMetallic else Color.White.copy(alpha = 0.05f),
+        border = if (isSelected) null else androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.1f))
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(
                 text = label,
-                color = if (isSelected) Color.White else DarkCharcoal,
-                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                color = if (isSelected) DarkCharcoal else SilverMetallic.copy(alpha = 0.5f),
+                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold,
                 style = MaterialTheme.typography.labelLarge
             )
         }

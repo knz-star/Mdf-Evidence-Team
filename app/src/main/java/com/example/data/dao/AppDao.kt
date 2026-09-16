@@ -64,4 +64,10 @@ interface AppDao {
 
     @Query("SELECT COUNT(*) FROM links")
     suspend fun getTotalLinkCount(): Int
+
+    @Query("SELECT * FROM links ORDER BY mdfId DESC")
+    fun getAllLinks(): Flow<List<Link>>
+
+    @Query("SELECT * FROM screenshots ORDER BY id DESC")
+    fun getAllScreenshots(): Flow<List<Screenshot>>
 }

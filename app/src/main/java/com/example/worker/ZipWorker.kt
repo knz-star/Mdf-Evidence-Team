@@ -13,6 +13,9 @@ import java.io.FileWriter
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
+import androidx.documentfile.provider.DocumentFile
+import java.io.FileInputStream
+
 class ZipWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
@@ -30,22 +33,19 @@ class ZipWorker(context: Context, params: WorkerParameters) : CoroutineWorker(co
         appDao.updateTask(task.copy(zipStatus = "PROCESSING"))
 
         try {
-            val outputDir = applicationContext.getExternalFilesDir("zips") ?: applicationContext.filesDir
-            if (!outputDir.exists()) outputDir.mkdirs()
-            
-            val zipFile = File(outputDir, "MDF_Evidence_${task.taskName.replace(" ", "_")}.zip")
-            ZipOutputStream(FileOutputStream(zipFile)).use { zos ->
+            val tempZipFile = File(applicationContext.cacheDir, "temp_evidence_${taskId}.zip")
+            ZipOutputStream(FileOutputStream(tempZipFile)).use { zos ->
                 
                 val chunks = completedLinks.chunked(5)
                 chunks.forEachIndexed { chunkIndex, chunkLinks ->
-                    val folderName = "Folder_${String.format("%03d", chunkIndex + 1)}"
+                    val partFolderName = "Part_${String.format("%03d", chunkIndex + 1)}"
                     
-                    // Progress
                     setProgress(workDataOf("progress" to (chunkIndex + 1) * 100 / chunks.size))
 
-                    // Links.txt for this folder
                     val linksFile = File(applicationContext.cacheDir, "Links.txt")
                     FileWriter(linksFile).use { writer ->
+                        writer.write("MDF EVIDENCE REPORT - ${partFolderName}\n")
+                        writer.write("====================================\n\n")
                         chunkLinks.forEach { link ->
                             writer.write("ID: ${link.mdfId}\n")
                             writer.write("URL: ${link.url}\n")
@@ -55,27 +55,52 @@ class ZipWorker(context: Context, params: WorkerParameters) : CoroutineWorker(co
                             writer.write("--------------------\n")
                         }
                     }
-                    addToZip(zos, linksFile, "$folderName/Links.txt")
+                    addToZip(zos, linksFile, "$partFolderName/Links.txt")
                     linksFile.delete()
 
-                    // Add links screenshots
                     chunkLinks.forEach { link ->
-                        val subFolder = if (link.status == "WORKING") "Working" else "Not_Working"
-                        val linkFolder = "$folderName/$subFolder/${link.mdfId}"
-                        
+                        val subFolder = if (link.status == "WORKING") "Working" else "Not Working"
                         val screenshots = appDao.getScreenshotsForLinkSync(link.id)
                         screenshots.forEach { screenshot ->
                             val screenshotFile = File(screenshot.filePath)
                             if (screenshotFile.exists()) {
-                                addToZip(zos, screenshotFile, "$linkFolder/${screenshot.fileName}")
+                                addToZip(zos, screenshotFile, "$partFolderName/$subFolder/${screenshot.fileName}")
                             }
                         }
                     }
                 }
             }
 
+            // Move from temp to final destination
+            val prefs = applicationContext.getSharedPreferences("mdf_prefs", Context.MODE_PRIVATE)
+            val exportFolderUriString = prefs.getString("export_folder_uri", null)
+            val finalFileName = "MDF_Evidence_${task.taskName.replace(" ", "_")}_${System.currentTimeMillis()}.zip"
+            
+            var finalPath = ""
+            
+            if (exportFolderUriString != null) {
+                val folderUri = android.net.Uri.parse(exportFolderUriString)
+                val folder = DocumentFile.fromTreeUri(applicationContext, folderUri)
+                val file = folder?.createFile("application/zip", finalFileName)
+                file?.uri?.let { destUri ->
+                    applicationContext.contentResolver.openOutputStream(destUri)?.use { output ->
+                        tempZipFile.inputStream().use { input ->
+                            input.copyTo(output)
+                        }
+                    }
+                    finalPath = destUri.toString()
+                }
+            } else {
+                val outputDir = applicationContext.getExternalFilesDir("zips") ?: applicationContext.filesDir
+                if (!outputDir.exists()) outputDir.mkdirs()
+                val destFile = File(outputDir, finalFileName)
+                tempZipFile.renameTo(destFile)
+                finalPath = destFile.absolutePath
+            }
+            
+            tempZipFile.delete()
             appDao.updateTask(task.copy(zipStatus = "COMPLETED"))
-            return Result.success(workDataOf("zipPath" to zipFile.absolutePath))
+            return Result.success(workDataOf("zipPath" to finalPath))
         } catch (e: Exception) {
             e.printStackTrace()
             appDao.updateTask(task.copy(zipStatus = "NONE"))

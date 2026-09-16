@@ -12,51 +12,25 @@ import androidx.compose.ui.platform.LocalContext
 
 import androidx.compose.ui.graphics.Color
 
-private val DarkColorScheme = darkColorScheme(
+private val PremiumDarkColorScheme = darkColorScheme(
     primary = SilverMetallic,
     secondary = PremiumWhite,
-    tertiary = SuccessGreen,
+    tertiary = AccentBlue,
     background = DarkBackground,
     surface = DarkSurface,
     error = ErrorRed,
     onPrimary = DarkCharcoal,
     onSecondary = DarkCharcoal,
     onBackground = PremiumWhite,
-    onSurface = PremiumWhite
-)
-
-private val LightColorScheme = lightColorScheme(
-    primary = DarkCharcoal,
-    secondary = SilverMetallic,
-    tertiary = SuccessGreen,
-    background = SoftGray,
-    surface = PremiumWhite,
-    onPrimary = PremiumWhite,
-    onSecondary = DarkCharcoal,
-    onBackground = DarkCharcoal,
-    onSurface = DarkCharcoal,
-    error = ErrorRed,
-    secondaryContainer = GlassSilver,
-    onSecondaryContainer = DarkCharcoal
+    onSurface = PremiumWhite,
+    outline = GlassSilver,
+    surfaceVariant = GlassDark
 )
 
 @Composable
 fun MDFLinksTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = false,
+    darkTheme: Boolean = true, // Force dark theme as per premium request
     content: @Composable () -> Unit,
 ) {
-  val colorScheme =
-    when {
-      dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-        val context = LocalContext.current
-        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-      }
-
-      darkTheme -> DarkColorScheme
-      else -> LightColorScheme
-    }
-
-  MaterialTheme(colorScheme = colorScheme, typography = Typography, content = content)
+  MaterialTheme(colorScheme = PremiumDarkColorScheme, typography = Typography, content = content)
 }

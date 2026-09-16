@@ -10,6 +10,7 @@ import com.example.data.entity.Link
 import com.example.data.entity.Task
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -19,10 +20,14 @@ class CreateTaskViewModel(private val repository: AppRepository) : ViewModel() {
     private val _uiState = MutableStateFlow<CreateTaskUiState>(CreateTaskUiState.Idle)
     val uiState = _uiState.asStateFlow()
 
-    private val urlPattern = "(https?://[\\w\\d\\.\\-/\\?\\=\\&\\%\\#\\+\\:\\@\\~\\(\\)\\[\\]\\!\\$\\*\\'\\,\\;]+)".toRegex(RegexOption.IGNORE_CASE)
+    // Improved pattern: handles space, newlines, and strictly http/https
+    private val urlPattern = "(https?://[^\\s\\t\\n\\r]+)".toRegex(RegexOption.IGNORE_CASE)
 
     fun extractUrls(input: String): List<String> {
-        return urlPattern.findAll(input).map { it.value }.toList()
+        return urlPattern.findAll(input)
+            .map { it.value.trim().removeSuffix(",").removeSuffix(";").removeSuffix(".") }
+            .filter { it.startsWith("http", ignoreCase = true) }
+            .toList()
     }
 
     fun createTask(taskName: String, links: List<String>, category: String) {

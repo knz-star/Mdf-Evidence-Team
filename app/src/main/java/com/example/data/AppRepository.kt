@@ -30,4 +30,7 @@ class AppRepository(private val appDao: AppDao) {
 
     suspend fun getLastTaskId(): Long? = appDao.getLastTaskId()
     suspend fun getTotalLinkCount(): Int = appDao.getTotalLinkCount()
+
+    fun getAllLinks(): Flow<List<Link>> = appDao.getAllLinks()
+    fun getAllScreenshots(): Flow<List<Screenshot>> = appDao.getAllScreenshots()
 }

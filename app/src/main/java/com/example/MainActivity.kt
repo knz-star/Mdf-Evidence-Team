@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -19,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -44,6 +46,9 @@ import com.example.ui.detail.TaskDetailViewModelFactory
 import com.example.ui.home.HomeScreen
 import com.example.ui.home.HomeViewModel
 import com.example.ui.home.HomeViewModelFactory
+import com.example.ui.home.TasksListScreen
+import com.example.ui.home.GlobalLinksScreen
+import com.example.ui.home.EvidenceGalleryScreen
 import com.example.ui.navigation.Screen
 import com.example.ui.storage.StorageManagementScreen
 import com.example.ui.storage.StorageViewModel
@@ -70,52 +75,6 @@ fun TopAppBar(
     )
 }
 
-@Composable
-fun PremiumBottomBar(
-    onAddClick: () -> Unit,
-    onTasksClick: () -> Unit,
-    onStorageClick: () -> Unit
-) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(100.dp)
-            .padding(horizontal = 24.dp, vertical = 20.dp),
-        shape = RoundedCornerShape(30.dp),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 0.dp,
-        shadowElevation = 8.dp,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
-    ) {
-        Row(
-            modifier = Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onTasksClick) {
-                Icon(Icons.Default.Dashboard, contentDescription = "Dashboard", tint = MaterialTheme.colorScheme.primary)
-            }
-            
-            Surface(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clickable(onClick = onAddClick),
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primary,
-                shadowElevation = 4.dp
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.Add, contentDescription = "Add", tint = Color.White)
-                }
-            }
-            
-            IconButton(onClick = onStorageClick) {
-                Icon(Icons.Default.Settings, contentDescription = "Settings", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
-}
-
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -124,15 +83,26 @@ class MainActivity : ComponentActivity() {
             val context = LocalContext.current
             val database = remember { AppDatabase.getDatabase(context) }
             val repository = remember { AppRepository(database.appDao()) }
+            
+            val prefs = remember { context.getSharedPreferences("mdf_prefs", Context.MODE_PRIVATE) }
+            var isFirstRun by remember { mutableStateOf(prefs.getBoolean("is_first_run", true)) }
 
             MDFLinksTheme {
-                MainScreen(repository)
+                if (isFirstRun) {
+                    com.example.ui.onboarding.WelcomeScreen(
+                        onContinue = {
+                            prefs.edit().putBoolean("is_first_run", false).apply()
+                            isFirstRun = false
+                        }
+                    )
+                } else {
+                    MainScreen(repository)
+                }
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(repository: AppRepository) {
     val navController = rememberNavController()
@@ -140,14 +110,29 @@ fun MainScreen(repository: AppRepository) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
 
+    val tabs = listOf(
+        TabItem("Home", Icons.Default.Home, Screen.Home),
+        TabItem("Tasks", Icons.Default.Inventory2, Screen.Tasks),
+        TabItem("Links", Icons.Default.Link, Screen.Links),
+        TabItem("Evidence", Icons.Default.PhotoLibrary, Screen.Evidence),
+        TabItem("Settings", Icons.Default.Settings, Screen.Settings)
+    )
+
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         bottomBar = {
-            if (currentDestination?.hasRoute<Screen.Home>() == true) {
+            val showBottomBar = tabs.any { tab -> currentDestination?.hasRoute(tab.route::class) == true }
+            if (showBottomBar) {
                 PremiumBottomBar(
-                    onAddClick = { navController.navigate(Screen.CreateTask) },
-                    onStorageClick = { navController.navigate(Screen.StorageManagement) },
-                    onTasksClick = { /* Already here */ }
+                    tabs = tabs,
+                    currentDestination = currentDestination,
+                    onTabClick = { route ->
+                        navController.navigate(route) {
+                            popUpTo(navController.graph.startDestinationId) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
                 )
             }
         }
@@ -162,8 +147,35 @@ fun MainScreen(repository: AppRepository) {
                 HomeScreen(
                     onNavigateToCreateTask = { navController.navigate(Screen.CreateTask) },
                     onNavigateToTaskDetail = { taskId -> navController.navigate(Screen.TaskDetail(taskId)) },
-                    onNavigateToCompletedTasks = { navController.navigate(Screen.CompletedTasks) },
-                    onNavigateToStorageManagement = { navController.navigate(Screen.StorageManagement) },
+                    onNavigateToCompletedTasks = { navController.navigate(Screen.Tasks) },
+                    onNavigateToStorageManagement = { navController.navigate(Screen.Settings) },
+                    viewModel = viewModel
+                )
+            }
+            composable<Screen.Tasks> {
+                val viewModel: HomeViewModel = viewModel(factory = HomeViewModelFactory(repository))
+                // Reuse or create a dedicated tasks list screen
+                TasksListScreen(
+                    viewModel = viewModel,
+                    onNavigateToTaskDetail = { taskId -> navController.navigate(Screen.TaskDetail(taskId)) },
+                    onNavigateToCreate = { navController.navigate(Screen.CreateTask) }
+                )
+            }
+            composable<Screen.Links> {
+                // Placeholder for global links list
+                GlobalLinksScreen(
+                    repository = repository,
+                    onNavigateToVerification = { linkId -> navController.navigate(Screen.LinkVerification(linkId)) }
+                )
+            }
+            composable<Screen.Evidence> {
+                // Placeholder for evidence gallery
+                EvidenceGalleryScreen(repository = repository)
+            }
+            composable<Screen.Settings> {
+                val viewModel: StorageViewModel = viewModel(factory = StorageViewModelFactory(repository))
+                StorageManagementScreen(
+                    onNavigateBack = { navController.popBackStack() },
                     viewModel = viewModel
                 )
             }
@@ -186,12 +198,12 @@ fun MainScreen(repository: AppRepository) {
                 TaskDetailScreen(
                     onNavigateBack = { navController.popBackStack() },
                     onNavigateToVerification = { linkId -> navController.navigate(Screen.LinkVerification(linkId)) },
-                onGenerateZip = { taskId ->
-                    val workRequest = OneTimeWorkRequestBuilder<ZipWorker>()
-                        .setInputData(androidx.work.Data.Builder().putLong("taskId", taskId).build())
-                        .build()
-                    WorkManager.getInstance(context).enqueue(workRequest)
-                },
+                    onGenerateZip = { taskId ->
+                        val workRequest = OneTimeWorkRequestBuilder<ZipWorker>()
+                            .setInputData(androidx.work.Data.Builder().putLong("taskId", taskId).build())
+                            .build()
+                        WorkManager.getInstance(context).enqueue(workRequest)
+                    },
                     viewModel = viewModel
                 )
             }
@@ -205,38 +217,65 @@ fun MainScreen(repository: AppRepository) {
                     viewModel = viewModel
                 )
             }
-            composable<Screen.StorageManagement> {
-                val viewModel: StorageViewModel = viewModel(factory = StorageViewModelFactory(repository))
-                StorageManagementScreen(
-                    onNavigateBack = { navController.popBackStack() },
-                    viewModel = viewModel
-                )
-            }
-            composable<Screen.CompletedTasks> {
-                val viewModel: HomeViewModel = viewModel(factory = HomeViewModelFactory(repository))
-                val allTasks by viewModel.allTasks.collectAsState()
-                
-                Scaffold(
-                    topBar = {
-                        TopAppBar(
-                            title = { Text("Exported Packages", fontWeight = FontWeight.ExtraBold) },
-                            navigationIcon = {
-                                IconButton(onClick = { navController.popBackStack() }) {
-                                    Icon(Icons.Default.ArrowBack, contentDescription = "Back")
-                                }
-                            },
-                            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
-                        )
-                    }
-                ) { p ->
-                    LazyColumn(
-                        modifier = Modifier.padding(p).fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
+        }
+    }
+}
+
+data class TabItem(val label: String, val icon: ImageVector, val route: Screen)
+
+@Composable
+fun PremiumBottomBar(
+    tabs: List<TabItem>,
+    currentDestination: androidx.navigation.NavDestination?,
+    onTabClick: (Screen) -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 24.dp, start = 16.dp, end = 16.dp),
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(72.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = Color(0xFF1C1C1E).copy(alpha = 0.9f),
+            border = androidx.compose.foundation.BorderStroke(0.5.dp, Color.White.copy(alpha = 0.1f)),
+            shadowElevation = 8.dp
+        ) {
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                tabs.forEach { tab ->
+                    val isSelected = currentDestination?.hasRoute(tab.route::class) == true
+                    
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable(
+                                indication = null,
+                                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                            ) { onTabClick(tab.route) },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
                     ) {
-                        items(allTasks.filter { it.zipStatus == "COMPLETED" }) { task ->
-                            com.example.ui.home.PremiumTaskItem(task = task, onClick = { navController.navigate(Screen.TaskDetail(task.id)) })
-                        }
+                        Icon(
+                            imageVector = tab.icon,
+                            contentDescription = tab.label,
+                            tint = if (isSelected) Color.White else Color.White.copy(alpha = 0.4f),
+                            modifier = Modifier.size(26.dp)
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = tab.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isSelected) Color.White else Color.White.copy(alpha = 0.4f),
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            fontSize = 10.sp
+                        )
                     }
                 }
             }
