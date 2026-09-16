@@ -188,7 +188,7 @@ fun StorageManagementScreen(
             Spacer(modifier = Modifier.height(48.dp))
             
             Text(
-                text = "MDF Links Manager v2.0 Premium Edition",
+                text = "MDF Links Manager v${com.example.BuildConfig.VERSION_NAME} Premium Edition",
                 style = MaterialTheme.typography.labelSmall,
                 color = SilverMetallic.copy(alpha = 0.2f),
                 modifier = Modifier.align(Alignment.CenterHorizontally)
