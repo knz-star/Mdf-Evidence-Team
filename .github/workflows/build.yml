@@ -29,12 +29,9 @@ jobs:
             keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Accept Android Licenses
+      - name: Accept Android SDK Licenses
         run: |
-          yes | sdkmanager --licenses || true
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || yes | sdkmanager --licenses || true
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -44,7 +41,7 @@ jobs:
       - name: Build Debug and Release APK
         run: |
           chmod +x ./gradlew || true
-          ./gradlew assembleDebug assembleRelease --stacktrace || gradle assembleDebug assembleRelease --stacktrace || gradle assembleDebug --stacktrace
+          ./gradlew assembleDebug assembleRelease --stacktrace || ./gradlew assembleDebug --stacktrace
 
       - name: Prepare MDF.apk Package
         run: |
