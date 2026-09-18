@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - master
   workflow_dispatch:
 
 jobs:
@@ -20,7 +21,18 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Accept Android SDK Licenses
+      - name: Restore Keystore
+        run: |
+          if [ ! -f "debug.keystore" ] && [ -f "debug.keystore.base64" ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          elif [ ! -f "debug.keystore" ]; then
+            keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android Licenses
         run: |
           yes | sdkmanager --licenses || true
 
@@ -29,17 +41,32 @@ jobs:
         with:
           gradle-version: 9.3.1
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --stacktrace
-
-      - name: Prepare MDF.apk
+      - name: Build Debug and Release APK
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk MDF.apk || true
-          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/MDF.apk || true
+          chmod +x ./gradlew || true
+          ./gradlew assembleDebug assembleRelease --stacktrace || gradle assembleDebug assembleRelease --stacktrace || gradle assembleDebug --stacktrace
 
-      - name: Upload APK
+      - name: Prepare MDF.apk Package
+        run: |
+          mkdir -p build-artifacts
+          if [ -f "app/build/outputs/apk/debug/app-debug.apk" ]; then
+            cp app/build/outputs/apk/debug/app-debug.apk build-artifacts/MDF.apk
+            cp app/build/outputs/apk/debug/app-debug.apk build-artifacts/MDF-debug.apk
+          fi
+          if [ -f "app/build/outputs/apk/release/app-release.apk" ]; then
+            cp app/build/outputs/apk/release/app-release.apk build-artifacts/MDF-signed.apk
+            cp app/build/outputs/apk/release/app-release.apk build-artifacts/MDF-V.3.0.apk
+          fi
+
+      - name: Upload MDF.apk
         uses: actions/upload-artifact@v4
         with:
           name: MDF.apk
-          path: app/build/outputs/apk/debug/MDF.apk
+          path: build-artifacts/MDF.apk
+
+      - name: Upload Complete APK Package
+        uses: actions/upload-artifact@v4
+        with:
+          name: MDF-V.3.0-APKs
+          path: build-artifacts/*
 

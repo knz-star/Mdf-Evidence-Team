@@ -18,8 +18,8 @@ android {
     applicationId = "com.aistudio.mdflinks.qvzxwr"
     minSdk = 24
     targetSdk = 36
-    versionCode = 3
-    versionName = "2.2.0"
+    versionCode = 5
+    versionName = "V.3.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -49,10 +49,11 @@ android {
       if (keystoreFile.exists()) {
         signingConfig = signingConfigs.getByName("release")
       } else {
-        signingConfig = signingConfigs.getByName("debug")
+        signingConfig = signingConfigs.getByName("debugConfig")
       }
     }
     debug {
+      signingConfig = signingConfigs.getByName("debugConfig")
     }
   }
   compileOptions {

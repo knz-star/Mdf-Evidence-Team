@@ -187,8 +187,13 @@ fun StorageManagementScreen(
             
             Spacer(modifier = Modifier.height(48.dp))
             
+            val formattedVersion = if (com.example.BuildConfig.VERSION_NAME.startsWith("v", ignoreCase = true)) {
+                com.example.BuildConfig.VERSION_NAME
+            } else {
+                "v${com.example.BuildConfig.VERSION_NAME}"
+            }
             Text(
-                text = "MDF Links Manager v${com.example.BuildConfig.VERSION_NAME} Premium Edition",
+                text = "MDF Links Manager $formattedVersion Premium Edition",
                 style = MaterialTheme.typography.labelSmall,
                 color = SilverMetallic.copy(alpha = 0.2f),
                 modifier = Modifier.align(Alignment.CenterHorizontally)
