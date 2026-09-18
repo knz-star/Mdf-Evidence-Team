@@ -159,7 +159,7 @@ fun CreateTaskScreen(
                                     modifier = Modifier.weight(1f)
                                 )
                                 
-                                IconButton(onClick = { filePickerLauncher.launch("text/plain") }) {
+                                IconButton(onClick = { filePickerLauncher.launch("*/*") }) {
                                     Icon(Icons.Default.FileUpload, contentDescription = "Upload File", tint = AccentBlue)
                                 }
                             }
@@ -223,7 +223,7 @@ fun CreateTaskScreen(
                         }
                     }
 
-                    items(urls.asReversed().take(50)) { url ->
+                    items(urls.asReversed().take(50), key = { it }) { url ->
                         PreviewLinkItem(url = url) { urls.remove(url) }
                         Spacer(modifier = Modifier.height(8.dp))
                     }

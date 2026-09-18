@@ -37,17 +37,35 @@ interface AppDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertLink(link: Link): Long
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertLinks(links: List<Link>): List<Long>
+
     @Update
     suspend fun updateLink(link: Link)
 
     @Query("DELETE FROM links WHERE taskId = :taskId AND (status = 'WORKING' OR status = 'NOT_WORKING')")
     suspend fun deleteCompletedLinks(taskId: Long)
 
+    @Query("DELETE FROM links WHERE id IN (:ids)")
+    suspend fun deleteLinksByIds(ids: List<Long>)
+
     @Query("SELECT COUNT(*) FROM links WHERE taskId = :taskId")
     fun getLinkCountForTask(taskId: Long): Flow<Int>
 
     @Query("SELECT COUNT(*) FROM links WHERE taskId = :taskId AND (status = 'WORKING' OR status = 'NOT_WORKING')")
     fun getCompletedLinkCountForTask(taskId: Long): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM links WHERE status = 'WORKING'")
+    fun getWorkingCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM links WHERE status = 'NOT_WORKING'")
+    fun getNotWorkingCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM links WHERE status = 'PENDING' OR status = 'OPENED'")
+    fun getPendingCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM screenshots")
+    fun getTotalScreenshotsCount(): Flow<Int>
 
     // Screenshots
     @Query("SELECT * FROM screenshots WHERE linkId = :linkId")
@@ -58,6 +76,9 @@ interface AppDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertScreenshot(screenshot: Screenshot)
+
+    @Query("DELETE FROM screenshots WHERE id = :screenshotId")
+    suspend fun deleteScreenshotById(screenshotId: Long)
 
     @Query("SELECT MAX(id) FROM tasks")
     suspend fun getLastTaskId(): Long?

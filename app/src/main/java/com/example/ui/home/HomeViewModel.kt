@@ -29,32 +29,20 @@ class HomeViewModel(private val repository: AppRepository) : ViewModel() {
         val screenshots: Int = 0
     )
 
-    private val _globalStats = MutableStateFlow(GlobalStats())
-    val globalStats = _globalStats.asStateFlow()
+    val globalStats = combine(
+        repository.getWorkingCount(),
+        repository.getNotWorkingCount(),
+        repository.getPendingCount(),
+        repository.getTotalScreenshotsCount()
+    ) { working, notWorking, pending, screenshots ->
+        GlobalStats(working, notWorking, pending, screenshots)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = GlobalStats()
+    )
 
     init {
-        viewModelScope.launch {
-            // Global Stats
-            allTasks.collect { tasks ->
-                var working = 0
-                var notWorking = 0
-                var pending = 0
-                var screenshots = 0
-                
-                tasks.forEach { task ->
-                    repository.getLinksForTask(task.id).first().forEach { link ->
-                        when (link.status) {
-                            "WORKING" -> working++
-                            "NOT_WORKING" -> notWorking++
-                            else -> pending++
-                        }
-                        screenshots += link.screenshotCount
-                    }
-                }
-                _globalStats.value = GlobalStats(working, notWorking, pending, screenshots)
-            }
-        }
-        
         viewModelScope.launch {
             val lastTaskId = repository.getLastTaskId()
             if (lastTaskId != null) {

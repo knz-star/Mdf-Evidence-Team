@@ -41,10 +41,15 @@ fun GlobalLinksScreen(
         }
     }
 
-    val filteredLinks = if (searchQuery.isEmpty()) {
-        links
-    } else {
-        links.filter { it.url.contains(searchQuery, ignoreCase = true) || it.mdfId.contains(searchQuery, ignoreCase = true) }
+    val filteredLinks by remember(links, searchQuery) {
+        derivedStateOf {
+            if (searchQuery.isBlank()) {
+                links
+            } else {
+                val query = searchQuery.trim()
+                links.filter { it.url.contains(query, ignoreCase = true) || it.mdfId.contains(query, ignoreCase = true) }
+            }
+        }
     }
 
     Box(
@@ -110,7 +115,7 @@ fun GlobalLinksScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(bottom = 120.dp)
                 ) {
-                    items(filteredLinks) { link ->
+                    items(filteredLinks, key = { it.id }) { link ->
                         GlobalLinkItem(link = link, onClick = { onNavigateToVerification(link.id) })
                     }
                 }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -46,6 +47,7 @@ fun LinkVerificationScreen(
 ) {
     val link by viewModel.link.collectAsState()
     val screenshots by viewModel.screenshots.collectAsState()
+    val isProcessingScreenshots by viewModel.isProcessingScreenshots.collectAsState()
     val context = LocalContext.current
     val scrollState = rememberScrollState()
 
@@ -55,7 +57,9 @@ fun LinkVerificationScreen(
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia()
     ) { uris ->
-        uris.forEach { viewModel.addScreenshot(context, it) }
+        if (uris.isNotEmpty()) {
+            viewModel.addScreenshots(context, uris)
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize().background(
@@ -171,7 +175,9 @@ fun LinkVerificationScreen(
                         Box(modifier = Modifier.padding(horizontal = 20.dp)) {
                             WorkingForm(
                                 screenshots = screenshots,
+                                isProcessingScreenshots = isProcessingScreenshots,
                                 onAddScreenshot = { photoPickerLauncher.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                                onDeleteScreenshot = { viewModel.deleteScreenshot(it) },
                                 onComplete = { category, postUrl, notes ->
                                     viewModel.markWorking(category, postUrl, notes)
                                     onNavigateBack()
@@ -185,7 +191,9 @@ fun LinkVerificationScreen(
                         Box(modifier = Modifier.padding(horizontal = 20.dp)) {
                             NotWorkingForm(
                                 screenshots = screenshots,
+                                isProcessingScreenshots = isProcessingScreenshots,
                                 onAddScreenshot = { photoPickerLauncher.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                                onDeleteScreenshot = { viewModel.deleteScreenshot(it) },
                                 onComplete = { reason, notes ->
                                     viewModel.markNotWorking(reason, notes)
                                     onNavigateBack()
@@ -230,7 +238,9 @@ fun VerificationModeButton(
 @Composable
 fun WorkingForm(
     screenshots: List<com.example.data.entity.Screenshot>,
+    isProcessingScreenshots: Boolean,
     onAddScreenshot: () -> Unit,
+    onDeleteScreenshot: (com.example.data.entity.Screenshot) -> Unit,
     onComplete: (String, String?, String?) -> Unit,
     onCancel: () -> Unit
 ) {
@@ -242,7 +252,12 @@ fun WorkingForm(
         Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Text(text = "VALIDATION SUCCESS", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = Color(0xFF34C759))
             
-            ScreenshotSection(screenshots, onAddScreenshot)
+            ScreenshotSection(
+                screenshots = screenshots,
+                isProcessing = isProcessingScreenshots,
+                onAddScreenshot = onAddScreenshot,
+                onDeleteScreenshot = onDeleteScreenshot
+            )
 
             // Category Selection (Premium iOS Chips)
             Column {
@@ -338,7 +353,9 @@ fun PremiumChoiceChip(selected: Boolean, text: String, modifier: Modifier = Modi
 @Composable
 fun NotWorkingForm(
     screenshots: List<com.example.data.entity.Screenshot>,
+    isProcessingScreenshots: Boolean,
     onAddScreenshot: () -> Unit,
+    onDeleteScreenshot: (com.example.data.entity.Screenshot) -> Unit,
     onComplete: (String, String?) -> Unit,
     onCancel: () -> Unit
 ) {
@@ -351,7 +368,12 @@ fun NotWorkingForm(
         Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Text(text = "FAILURE REPORT", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = Color(0xFFFF3B30))
             
-            ScreenshotSection(screenshots, onAddScreenshot)
+            ScreenshotSection(
+                screenshots = screenshots,
+                isProcessing = isProcessingScreenshots,
+                onAddScreenshot = onAddScreenshot,
+                onDeleteScreenshot = onDeleteScreenshot
+            )
 
             Box {
                 OutlinedTextField(
@@ -435,12 +457,24 @@ fun NotWorkingForm(
 @Composable
 fun ScreenshotSection(
     screenshots: List<com.example.data.entity.Screenshot>,
-    onAddScreenshot: () -> Unit
+    isProcessing: Boolean,
+    onAddScreenshot: () -> Unit,
+    onDeleteScreenshot: ((com.example.data.entity.Screenshot) -> Unit)? = null
 ) {
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(text = "EVIDENCE GALLERY", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = SilverMetallic)
+            Text(text = "EVIDENCE GALLERY (${screenshots.size})", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = SilverMetallic)
             Spacer(modifier = Modifier.weight(1f))
+            if (isProcessing) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    color = PremiumWhite,
+                    strokeWidth = 2.dp
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Saving...", style = MaterialTheme.typography.labelSmall, color = SilverMetallic)
+                Spacer(modifier = Modifier.width(10.dp))
+            }
             TextButton(onClick = onAddScreenshot) {
                 Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(18.dp), tint = PremiumWhite)
                 Spacer(modifier = Modifier.width(6.dp))
@@ -452,7 +486,7 @@ fun ScreenshotSection(
         
         if (screenshots.isNotEmpty()) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(screenshots) { screenshot ->
+                items(screenshots, key = { it.id }) { screenshot ->
                     Box(
                         modifier = Modifier
                             .size(120.dp)
@@ -465,6 +499,24 @@ fun ScreenshotSection(
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Crop
                         )
+
+                        if (onDeleteScreenshot != null) {
+                            IconButton(
+                                onClick = { onDeleteScreenshot(screenshot) },
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(4.dp)
+                                    .size(26.dp)
+                                    .background(Color.Black.copy(alpha = 0.65f), CircleShape)
+                            ) {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = "Delete screenshot",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }

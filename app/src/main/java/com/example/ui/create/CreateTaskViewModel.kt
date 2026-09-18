@@ -15,6 +15,9 @@ import kotlinx.coroutines.launch
 import java.io.BufferedReader
 import java.io.InputStreamReader
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
 class CreateTaskViewModel(private val repository: AppRepository) : ViewModel() {
 
     private val _uiState = MutableStateFlow<CreateTaskUiState>(CreateTaskUiState.Idle)
@@ -40,32 +43,35 @@ class CreateTaskViewModel(private val repository: AppRepository) : ViewModel() {
         viewModelScope.launch {
             _uiState.value = CreateTaskUiState.Loading
             try {
-                val taskId = repository.insertTask(Task(taskName = taskName))
-                var currentTotalCount = repository.getTotalLinkCount()
-                
-                links.forEach { rawUrl ->
-                    val url = if (!rawUrl.startsWith("http://", ignoreCase = true) && !rawUrl.startsWith("https://", ignoreCase = true)) {
-                        "https://$rawUrl"
-                    } else {
-                        rawUrl
-                    }
-                    currentTotalCount++
-                    val mdfId = "MDF-${String.format("%06d", currentTotalCount)}"
-                    val platform = detectPlatform(url)
-                    repository.insertLink(
+                val taskId = withContext(Dispatchers.IO) {
+                    val createdTaskId = repository.insertTask(Task(taskName = taskName.trim()))
+                    var currentTotalCount = repository.getTotalLinkCount()
+
+                    val linkEntities = links.map { rawUrl ->
+                        val url = if (!rawUrl.startsWith("http://", ignoreCase = true) && !rawUrl.startsWith("https://", ignoreCase = true)) {
+                            "https://$rawUrl"
+                        } else {
+                            rawUrl
+                        }
+                        currentTotalCount++
+                        val mdfId = "MDF-${String.format("%06d", currentTotalCount)}"
+                        val platform = detectPlatform(url)
                         Link(
-                            taskId = taskId,
+                            taskId = createdTaskId,
                             mdfId = mdfId,
                             url = url,
                             platform = platform,
                             category = category
                         )
-                    )
+                    }
+
+                    repository.insertLinks(linkEntities)
+                    createdTaskId
                 }
                 
                 _uiState.value = CreateTaskUiState.Success(taskId)
             } catch (e: Exception) {
-                _uiState.value = CreateTaskUiState.Error(e.message ?: "Unknown error")
+                _uiState.value = CreateTaskUiState.Error(e.message ?: "Unknown error creating task")
             }
         }
     }

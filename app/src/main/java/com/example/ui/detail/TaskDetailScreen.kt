@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,6 +39,10 @@ fun TaskDetailScreen(
     val task by viewModel.task.collectAsState()
     val linksWithStats by viewModel.linksWithStats.collectAsState()
     val stats by viewModel.stats.collectAsState()
+    val exportState by viewModel.exportState.collectAsState()
+    val context = LocalContext.current
+
+    var showPreExportConfirm by remember { mutableStateOf(false) }
 
     Box(modifier = Modifier.fillMaxSize().background(
         Brush.verticalGradient(colors = listOf(DarkCharcoal, Color(0xFF1E1E1E), DarkCharcoal))
@@ -99,25 +104,14 @@ fun TaskDetailScreen(
                         }
                     }
 
-                    if (task?.zipStatus == "COMPLETED") {
-                        Box(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                            CleanupPrompt(
-                                completedCount = stats.completed,
-                                totalCount = stats.total,
-                                onRemove = { viewModel.removeCompletedLinks() },
-                                onKeep = { viewModel.keepCompletedLinks() }
-                            )
-                        }
-                    }
-
                     LazyColumn(
                         modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        item {
+                        item(key = "header_text") {
                             Text(
-                                "EVIDENCE REGISTER", 
+                                "EVIDENCE REGISTER (${linksWithStats.size} LINKS)", 
                                 style = MaterialTheme.typography.labelSmall, 
                                 fontWeight = FontWeight.ExtraBold, 
                                 color = SilverMetallic,
@@ -125,46 +119,248 @@ fun TaskDetailScreen(
                             )
                         }
                         
-                        items(linksWithStats) { stat ->
+                        items(linksWithStats, key = { it.link.id }) { stat ->
                             PremiumLinkItem(linkWithStats = stat, onClick = { onNavigateToVerification(stat.link.id) })
                         }
                         
-                        item { Spacer(modifier = Modifier.height(120.dp)) }
+                        item(key = "footer_spacer") { Spacer(modifier = Modifier.height(130.dp)) }
                     }
                 }
 
-                // Swipe Button at the bottom
-                if (stats.completed > 0 && task?.zipStatus == "NONE") {
+                // Export Button at the bottom
+                if (stats.completed > 0 && !exportState.isExporting) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(bottom = 32.dp)
+                            .padding(start = 20.dp, end = 20.dp, bottom = 28.dp)
                     ) {
-                        SwipeToConfirmButton(
-                            text = "SWIPE TO EXPORT ZIP",
-                            onConfirm = { onGenerateZip(task?.id ?: 0) }
+                        PremiumIOSButton(
+                            text = "EXPORT ZIP (${stats.completed} VERIFIED)",
+                            icon = Icons.Default.Archive,
+                            onClick = { showPreExportConfirm = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            containerColor = PremiumWhite,
+                            contentColor = DarkCharcoal
                         )
                     }
                 }
-                
-                if (task?.zipStatus == "PROCESSING") {
-                    Surface(
-                        modifier = Modifier.fillMaxSize(),
-                        color = Color.Black.copy(alpha = 0.6f)
+            }
+        }
+
+        // 1. Pre-Export Confirmation Dialog
+        if (showPreExportConfirm) {
+            AlertDialog(
+                onDismissRequest = { showPreExportConfirm = false },
+                containerColor = Color(0xFF1C1C1E),
+                titleContentColor = PremiumWhite,
+                textContentColor = SilverMetallic,
+                title = {
+                    Text(text = "Export Evidence Archive", fontWeight = FontWeight.ExtraBold)
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Ready to create a secure ZIP archive containing ${stats.completed} verified links and screenshots.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = SilverMetallic
+                        )
+                        if (stats.total > stats.completed) {
+                            Text(
+                                text = "Note: Remaining ${stats.total - stats.completed} pending links will stay safely inside this task.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFF34C759)
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showPreExportConfirm = false
+                            viewModel.startExport(context)
+                        }
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            GlassCard(modifier = Modifier.width(260.dp)) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(vertical = 12.dp)) {
-                                    CircularProgressIndicator(color = PremiumWhite, strokeWidth = 3.dp)
-                                    Spacer(modifier = Modifier.height(24.dp))
-                                    Text("ENCAPSULATING", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold, color = PremiumWhite)
-                                    Text("Creating Secure Evidence ZIP", style = MaterialTheme.typography.bodySmall, color = SilverMetallic)
-                                }
+                        Text("START EXPORT", fontWeight = FontWeight.Bold, color = PremiumWhite)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showPreExportConfirm = false }) {
+                        Text("CANCEL", color = SilverMetallic)
+                    }
+                }
+            )
+        }
+
+        // 2. Export Progress Modal
+        if (exportState.isExporting) {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = Color.Black.copy(alpha = 0.75f)
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(24.dp)) {
+                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                            modifier = Modifier.padding(vertical = 12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Archive,
+                                contentDescription = null,
+                                tint = PremiumWhite,
+                                modifier = Modifier.size(40.dp)
+                            )
+                            
+                            Text(
+                                text = "Exporting Data",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = PremiumWhite
+                            )
+
+                            Text(
+                                text = "${exportState.progressPercent}%",
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = PremiumWhite
+                            )
+
+                            LinearProgressIndicator(
+                                progress = { exportState.progressPercent / 100f },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(10.dp)
+                                    .clip(RoundedCornerShape(5.dp)),
+                                color = PremiumWhite,
+                                trackColor = PremiumWhite.copy(alpha = 0.15f)
+                            )
+
+                            if (exportState.totalItems > 0) {
+                                Text(
+                                    text = "${exportState.currentItem} / ${exportState.totalItems} items processed",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = SilverMetallic
+                                )
+                            }
+
+                            Text(
+                                text = exportState.statusMessage.ifBlank { "Creating evidence ZIP archive..." },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SilverMetallic.copy(alpha = 0.8f)
+                            )
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            OutlinedButton(
+                                onClick = { viewModel.cancelExport(context) },
+                                shape = RoundedCornerShape(12.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, SilverMetallic.copy(alpha = 0.4f)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = PremiumWhite)
+                            ) {
+                                Text("Cancel Export", fontWeight = FontWeight.Bold)
                             }
                         }
                     }
                 }
             }
+        }
+
+        // 3. Export Success Modal
+        if (exportState.isSuccess) {
+            AlertDialog(
+                onDismissRequest = { /* Force explicit decision */ },
+                containerColor = Color(0xFF1C1C1E),
+                titleContentColor = PremiumWhite,
+                textContentColor = SilverMetallic,
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color(0xFF34C759), modifier = Modifier.size(28.dp))
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(text = "Export Completed", fontWeight = FontWeight.ExtraBold)
+                    }
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color.White.copy(alpha = 0.05f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("• ${exportState.linksExported} links exported", style = MaterialTheme.typography.bodyMedium, color = PremiumWhite, fontWeight = FontWeight.SemiBold)
+                                Text("• ${exportState.screenshotsExported} screenshots archived", style = MaterialTheme.typography.bodyMedium, color = PremiumWhite, fontWeight = FontWeight.SemiBold)
+                                if (exportState.zipSizeFormatted.isNotBlank()) {
+                                    Text("• Archive Size: ${exportState.zipSizeFormatted}", style = MaterialTheme.typography.bodyMedium, color = SilverMetallic)
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = "Your data was exported successfully into the ZIP package.\n\nDo you want to remove the exported data from the application?",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = SilverMetallic
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = { viewModel.removeExportedLinks(exportState.exportedLinkIds) },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF3B30), contentColor = Color.White),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("Exported & Remove", fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    Button(
+                        onClick = { viewModel.keepExportedData() },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.15f), contentColor = PremiumWhite),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("Keep Data", fontWeight = FontWeight.Bold)
+                    }
+                }
+            )
+        }
+
+        // 4. Export Failure Modal
+        if (exportState.isFailure) {
+            AlertDialog(
+                onDismissRequest = { viewModel.dismissExportDialog() },
+                containerColor = Color(0xFF1C1C1E),
+                titleContentColor = Color(0xFFFF3B30),
+                textContentColor = SilverMetallic,
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Error, contentDescription = null, tint = Color(0xFFFF3B30))
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text("Export Failed", fontWeight = FontWeight.Bold)
+                    }
+                },
+                text = {
+                    Text(
+                        text = exportState.errorMessage ?: "Failed to generate ZIP export. No data was deleted.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            viewModel.dismissExportDialog()
+                            viewModel.startExport(context)
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = PremiumWhite, contentColor = DarkCharcoal)
+                    ) {
+                        Text("Retry Export", fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { viewModel.dismissExportDialog() }) {
+                        Text("Dismiss", color = SilverMetallic)
+                    }
+                }
+            )
         }
     }
 }

@@ -96,7 +96,7 @@ fun TasksListScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                     contentPadding = PaddingValues(bottom = 120.dp)
                 ) {
-                    items(allTasks) { task ->
+                    items(allTasks, key = { it.id }) { task ->
                         PremiumTaskItem(task = task, onClick = { onNavigateToTaskDetail(task.id) })
                     }
                 }
