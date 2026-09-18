@@ -94,11 +94,20 @@ class ZipWorker(context: Context, params: WorkerParameters) : CoroutineWorker(co
                 val outputDir = applicationContext.getExternalFilesDir("zips") ?: applicationContext.filesDir
                 if (!outputDir.exists()) outputDir.mkdirs()
                 val destFile = File(outputDir, finalFileName)
-                tempZipFile.renameTo(destFile)
+                try {
+                    tempZipFile.copyTo(destFile, overwrite = true)
+                } catch (copyEx: Exception) {
+                    copyEx.printStackTrace()
+                    if (!tempZipFile.renameTo(destFile)) {
+                        throw copyEx
+                    }
+                }
                 finalPath = destFile.absolutePath
             }
             
-            tempZipFile.delete()
+            if (tempZipFile.exists()) {
+                tempZipFile.delete()
+            }
             appDao.updateTask(task.copy(zipStatus = "COMPLETED"))
             return Result.success(workDataOf("zipPath" to finalPath))
         } catch (e: Exception) {
@@ -109,6 +118,7 @@ class ZipWorker(context: Context, params: WorkerParameters) : CoroutineWorker(co
     }
 
     private fun addToZip(zos: ZipOutputStream, file: File, pathInZip: String) {
+        if (!file.exists() || file.length() == 0L) return
         val entry = ZipEntry(pathInZip)
         zos.putNextEntry(entry)
         file.inputStream().use { it.copyTo(zos) }

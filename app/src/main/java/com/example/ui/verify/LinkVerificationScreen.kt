@@ -12,6 +12,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -66,7 +68,7 @@ fun LinkVerificationScreen(
                     title = { Text("Evidence Verification", fontWeight = FontWeight.ExtraBold, color = PremiumWhite) },
                     navigationIcon = {
                         IconButton(onClick = onNavigateBack) {
-                            Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = PremiumWhite)
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = PremiumWhite)
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
@@ -124,7 +126,7 @@ fun LinkVerificationScreen(
                                 
                                 PremiumIOSButton(
                                     text = "OPEN BROWSER",
-                                    icon = Icons.Default.OpenInNew,
+                                    icon = Icons.AutoMirrored.Filled.OpenInNew,
                                     onClick = { viewModel.openLink(context, currentLink.url) },
                                     modifier = Modifier.fillMaxWidth(),
                                     containerColor = PremiumWhite,

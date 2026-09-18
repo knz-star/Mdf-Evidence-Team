@@ -9,6 +9,7 @@ import com.example.data.entity.Task
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class TaskDetailViewModel(
     private val repository: AppRepository,
     private val taskId: Long

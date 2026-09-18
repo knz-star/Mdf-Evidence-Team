@@ -35,9 +35,18 @@ class LinkVerificationViewModel(
     }
 
     fun openLink(context: Context, url: String) {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-        // Attempt to find a specific app if needed, but standard VIEW intent handles it if registered
-        context.startActivity(intent)
+        try {
+            val formattedUrl = when {
+                url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true) -> url
+                else -> "https://$url"
+            }
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(formattedUrl)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
         
         viewModelScope.launch {
             _link.value?.let { currentLink ->

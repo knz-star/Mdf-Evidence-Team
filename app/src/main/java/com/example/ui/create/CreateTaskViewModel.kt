@@ -20,13 +20,19 @@ class CreateTaskViewModel(private val repository: AppRepository) : ViewModel() {
     private val _uiState = MutableStateFlow<CreateTaskUiState>(CreateTaskUiState.Idle)
     val uiState = _uiState.asStateFlow()
 
-    // Improved pattern: handles space, newlines, and strictly http/https
-    private val urlPattern = "(https?://[^\\s\\t\\n\\r]+)".toRegex(RegexOption.IGNORE_CASE)
+    // Improved pattern: handles space, newlines, http/https and www links
+    private val urlPattern = "((?:https?://|www\\.)[^\\s\\t\\n\\r,;]+)".toRegex(RegexOption.IGNORE_CASE)
 
     fun extractUrls(input: String): List<String> {
         return urlPattern.findAll(input)
-            .map { it.value.trim().removeSuffix(",").removeSuffix(";").removeSuffix(".") }
-            .filter { it.startsWith("http", ignoreCase = true) }
+            .map { match ->
+                var url = match.value.trim().removeSuffix(",").removeSuffix(";").removeSuffix(".")
+                if (url.startsWith("www.", ignoreCase = true)) {
+                    url = "https://$url"
+                }
+                url
+            }
+            .filter { it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true) }
             .toList()
     }
 
@@ -37,7 +43,12 @@ class CreateTaskViewModel(private val repository: AppRepository) : ViewModel() {
                 val taskId = repository.insertTask(Task(taskName = taskName))
                 var currentTotalCount = repository.getTotalLinkCount()
                 
-                links.forEach { url ->
+                links.forEach { rawUrl ->
+                    val url = if (!rawUrl.startsWith("http://", ignoreCase = true) && !rawUrl.startsWith("https://", ignoreCase = true)) {
+                        "https://$rawUrl"
+                    } else {
+                        rawUrl
+                    }
                     currentTotalCount++
                     val mdfId = "MDF-${String.format("%06d", currentTotalCount)}"
                     val platform = detectPlatform(url)
@@ -60,11 +71,18 @@ class CreateTaskViewModel(private val repository: AppRepository) : ViewModel() {
     }
 
     private fun detectPlatform(url: String): String {
+        val lower = url.lowercase()
         return when {
-            url.contains("facebook.com", ignoreCase = true) -> "Facebook"
-            url.contains("twitter.com", ignoreCase = true) || url.contains("x.com", ignoreCase = true) -> "X"
-            url.contains("instagram.com", ignoreCase = true) -> "Instagram"
-            url.contains("youtube.com", ignoreCase = true) -> "YouTube"
+            lower.contains("facebook.com") || lower.contains("fb.watch") || lower.contains("fb.com") -> "Facebook"
+            lower.contains("twitter.com") || lower.contains("x.com") || lower.contains("t.co") -> "X"
+            lower.contains("instagram.com") || lower.contains("instagr.am") -> "Instagram"
+            lower.contains("youtube.com") || lower.contains("youtu.be") -> "YouTube"
+            lower.contains("tiktok.com") -> "TikTok"
+            lower.contains("t.me") || lower.contains("telegram.me") || lower.contains("telegram.org") -> "Telegram"
+            lower.contains("linkedin.com") -> "LinkedIn"
+            lower.contains("reddit.com") -> "Reddit"
+            lower.contains("threads.net") -> "Threads"
+            lower.contains("whatsapp.com") || lower.contains("wa.me") -> "WhatsApp"
             else -> "Other"
         }
     }
