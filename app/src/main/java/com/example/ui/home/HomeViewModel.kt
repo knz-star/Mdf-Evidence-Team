@@ -4,65 +4,92 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.AppRepository
+import com.example.data.entity.Link
 import com.example.data.entity.Task
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
+data class PackageSummary(
+    val task: Task,
+    val totalLinks: Int = 0,
+    val workingCount: Int = 0,
+    val failedCount: Int = 0,
+    val pendingCount: Int = 0,
+    val progressPercent: Int = 0
+) {
+    val completedCount: Int get() = workingCount + failedCount
+    val isCompleted: Boolean get() = totalLinks > 0 && completedCount == totalLinks
+    val isInProgress: Boolean get() = totalLinks > 0 && completedCount > 0 && completedCount < totalLinks
+}
+
+data class GlobalStats(
+    val working: Int = 0,
+    val notWorking: Int = 0,
+    val pending: Int = 0,
+    val totalLinks: Int = 0,
+    val totalPackages: Int = 0
+)
+
 class HomeViewModel(private val repository: AppRepository) : ViewModel() {
 
-    val allTasks = repository.allTasks.stateIn(
+    // Combine all tasks and all links to produce live PackageSummary objects
+    val packageSummaries: StateFlow<List<PackageSummary>> = combine(
+        repository.allTasks,
+        repository.getAllLinks()
+    ) { tasks, allLinks ->
+        val linksByTask = allLinks.groupBy { it.taskId }
+        tasks.map { task ->
+            val taskLinks = linksByTask[task.id] ?: emptyList()
+            val total = taskLinks.size
+            val working = taskLinks.count { it.status == "WORKING" }
+            val failed = taskLinks.count { it.status == "NOT_WORKING" }
+            val pending = taskLinks.count { it.status == "PENDING" || it.status == "OPENED" }
+            val percent = if (total > 0) ((working + failed) * 100) / total else 0
+
+            PackageSummary(
+                task = task,
+                totalLinks = total,
+                workingCount = working,
+                failedCount = failed,
+                pendingCount = pending,
+                progressPercent = percent
+            )
+        }
+    }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = emptyList()
     )
 
-    private val _lastTask = MutableStateFlow<Task?>(null)
-    val lastTask = _lastTask.asStateFlow()
-
-    private val _lastTaskStats = MutableStateFlow<TaskStats?>(null)
-    val lastTaskStats = _lastTaskStats.asStateFlow()
-
-    data class GlobalStats(
-        val working: Int = 0,
-        val notWorking: Int = 0,
-        val pending: Int = 0,
-        val screenshots: Int = 0
-    )
-
-    val globalStats = combine(
-        repository.getWorkingCount(),
-        repository.getNotWorkingCount(),
-        repository.getPendingCount(),
-        repository.getTotalScreenshotsCount()
-    ) { working, notWorking, pending, screenshots ->
-        GlobalStats(working, notWorking, pending, screenshots)
+    val globalStats: StateFlow<GlobalStats> = packageSummaries.map { summaries ->
+        var totalWorking = 0
+        var totalFailed = 0
+        var totalPending = 0
+        var totalLinks = 0
+        summaries.forEach { summary ->
+            totalWorking += summary.workingCount
+            totalFailed += summary.failedCount
+            totalPending += summary.pendingCount
+            totalLinks += summary.totalLinks
+        }
+        GlobalStats(
+            working = totalWorking,
+            notWorking = totalFailed,
+            pending = totalPending,
+            totalLinks = totalLinks,
+            totalPackages = summaries.size
+        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = GlobalStats()
     )
 
-    init {
+    fun deleteTask(task: Task) {
         viewModelScope.launch {
-            val lastTaskId = repository.getLastTaskId()
-            if (lastTaskId != null) {
-                val task = repository.getTaskById(lastTaskId)
-                _lastTask.value = task
-                if (task != null) {
-                    combine(
-                        repository.getLinkCountForTask(task.id),
-                        repository.getCompletedLinkCountForTask(task.id)
-                    ) { total, completed ->
-                        TaskStats(total, completed)
-                    }.collect {
-                        _lastTaskStats.value = it
-                    }
-                }
-            }
+            repository.deleteTask(task)
         }
     }
-
-    data class TaskStats(val total: Int, val completed: Int)
 }
 
 class HomeViewModelFactory(private val repository: AppRepository) : ViewModelProvider.Factory {
