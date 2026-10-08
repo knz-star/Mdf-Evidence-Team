@@ -3,10 +3,16 @@ package com.example.ui.detail
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -46,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.data.entity.Link
 import com.example.data.entity.Screenshot
+import com.example.data.entity.Task
 import com.example.ui.components.GlassCard
 import com.example.ui.components.PremiumIOSButton
 import com.example.ui.theme.AccentBlue
@@ -74,7 +81,7 @@ fun PackageWorkflowScreen(
     var showWorkingSheet by remember { mutableStateOf(false) }
     var showFailedSheet by remember { mutableStateOf(false) }
     var showJumpSheet by remember { mutableStateOf(false) }
-    var showPreExportConfirm by remember { mutableStateOf(false) }
+    var showReportPreview by remember { mutableStateOf(false) }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia()
@@ -91,6 +98,8 @@ fun PackageWorkflowScreen(
             showFailedSheet = false
         } else if (showJumpSheet) {
             showJumpSheet = false
+        } else if (showReportPreview) {
+            showReportPreview = false
         } else {
             onNavigateBack()
         }
@@ -205,7 +214,7 @@ fun PackageWorkflowScreen(
                     if (stats.completed > 0) {
                         Spacer(modifier = Modifier.width(8.dp))
                         IconButton(
-                            onClick = { showPreExportConfirm = true },
+                            onClick = { showReportPreview = true },
                             modifier = Modifier
                                 .size(38.dp)
                                 .clip(CircleShape)
@@ -429,14 +438,17 @@ fun PackageWorkflowScreen(
                                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             if (link.status == "WORKING") {
                                                 Text("✓ Verified Working", style = MaterialTheme.typography.labelSmall, color = Color(0xFF34C759), fontWeight = FontWeight.Bold)
+                                                if (!link.displayReason.isNullOrBlank()) {
+                                                    Text("• Reason: ${link.displayReason}", style = MaterialTheme.typography.bodySmall, color = PremiumWhite, fontWeight = FontWeight.Medium)
+                                                }
                                                 if (!link.postUrl.isNullOrBlank()) {
                                                     val evidenceCount = link.postUrl.split("\n").filter { it.isNotBlank() }.size
                                                     Text("• Evidence links attached: $evidenceCount", style = MaterialTheme.typography.bodySmall, color = SilverMetallic)
                                                 }
                                             } else {
                                                 Text("✕ Verified Failed", style = MaterialTheme.typography.labelSmall, color = Color(0xFFFF3B30), fontWeight = FontWeight.Bold)
-                                                if (!link.notWorkingReason.isNullOrBlank()) {
-                                                    Text("• Reason: ${link.notWorkingReason}", style = MaterialTheme.typography.bodySmall, color = SilverMetallic)
+                                                if (!link.displayReason.isNullOrBlank()) {
+                                                    Text("• Reason: ${link.displayReason}", style = MaterialTheme.typography.bodySmall, color = PremiumWhite, fontWeight = FontWeight.Medium)
                                                 }
                                             }
                                             if (currentScreenshots.isNotEmpty()) {
@@ -614,9 +626,9 @@ fun PackageWorkflowScreen(
                     )
                 },
                 onDeleteScreenshot = { viewModel.deleteScreenshot(it) },
-                onCompleteAndNext = { evidenceUrls ->
+                onCompleteAndNext = { workingReason, evidenceUrls ->
                     showWorkingSheet = false
-                    viewModel.markWorkingAndNext(evidenceUrls, currentLink?.category)
+                    viewModel.markWorkingAndNext(workingReason, evidenceUrls, currentLink?.category)
                 },
                 onDismiss = { showWorkingSheet = false }
             )
@@ -636,9 +648,9 @@ fun PackageWorkflowScreen(
                     )
                 },
                 onDeleteScreenshot = { viewModel.deleteScreenshot(it) },
-                onCompleteAndNext = { reason, region, otherDetails ->
+                onCompleteAndNext = { reason, region, customExplanation ->
                     showFailedSheet = false
-                    viewModel.markFailedAndNext(reason, region, otherDetails)
+                    viewModel.markFailedAndNext(reason, region, customExplanation)
                 },
                 onDismiss = { showFailedSheet = false }
             )
@@ -657,49 +669,16 @@ fun PackageWorkflowScreen(
             )
         }
 
-        // ================= EXPORT CONFIRMATION DIALOG =================
-        if (showPreExportConfirm) {
-            AlertDialog(
-                onDismissRequest = { showPreExportConfirm = false },
-                containerColor = Color(0xFF1C1C1E),
-                titleContentColor = PremiumWhite,
-                textContentColor = SilverMetallic,
-                title = {
-                    Text(text = "Export Evidence Archive", fontWeight = FontWeight.ExtraBold)
+        // ================= BOTTOM SHEET 4: REPORT PREVIEW BEFORE EXPORT =================
+        if (showReportPreview && task != null) {
+            ReportPreviewBottomSheet(
+                task = task!!,
+                allLinks = links,
+                onExportZip = { customUserName ->
+                    showReportPreview = false
+                    viewModel.startExport(context, customUserName)
                 },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = "Create a verified ZIP archive with ${stats.completed} completed links and associated evidence.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = SilverMetallic
-                        )
-                        if (stats.pending > 0) {
-                            Text(
-                                text = "Note: Remaining ${stats.pending} pending links will remain safely in the package.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFF34C759)
-                            )
-                        }
-                    }
-                },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            showPreExportConfirm = false
-                            viewModel.startExport(context)
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentBlue, contentColor = Color.White),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Text("Start Export", fontWeight = FontWeight.Bold)
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showPreExportConfirm = false }) {
-                        Text("Cancel", color = SilverMetallic)
-                    }
-                }
+                onDismiss = { showReportPreview = false }
             )
         }
 
@@ -748,7 +727,7 @@ fun PackageWorkflowScreen(
                             )
 
                             Text(
-                                text = exportState.statusMessage.ifBlank { "Packing evidence and report files..." },
+                                text = exportState.statusMessage.ifBlank { "Packing evidence and report.pdf..." },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = SilverMetallic.copy(alpha = 0.8f),
                                 textAlign = TextAlign.Center
@@ -770,61 +749,15 @@ fun PackageWorkflowScreen(
             }
         }
 
-        // ================= EXPORT SUCCESS DIALOG =================
+        // ================= EXPORT COMPLETE POPUP (Requirement 9) =================
         if (exportState.isSuccess) {
-            AlertDialog(
-                onDismissRequest = { /* Require choice */ },
-                containerColor = Color(0xFF1C1C1E),
-                titleContentColor = PremiumWhite,
-                textContentColor = SilverMetallic,
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color(0xFF34C759), modifier = Modifier.size(26.dp))
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(text = "Export Completed", fontWeight = FontWeight.ExtraBold)
-                    }
-                },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color.White.copy(alpha = 0.05f),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("• ${exportState.linksExported} links exported", style = MaterialTheme.typography.bodyMedium, color = PremiumWhite, fontWeight = FontWeight.SemiBold)
-                                Text("• ${exportState.screenshotsExported} screenshots archived", style = MaterialTheme.typography.bodyMedium, color = PremiumWhite, fontWeight = FontWeight.SemiBold)
-                                if (exportState.zipSizeFormatted.isNotBlank()) {
-                                    Text("• Archive Size: ${exportState.zipSizeFormatted}", style = MaterialTheme.typography.bodyMedium, color = SilverMetallic)
-                                }
-                            }
-                        }
-
-                        Text(
-                            text = "Archive created successfully. Would you like to clear exported items from this package?",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = SilverMetallic
-                        )
-                    }
-                },
-                confirmButton = {
-                    Button(
-                        onClick = { viewModel.removeExportedLinks(exportState.exportedLinkIds) },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF3B30), contentColor = Color.White),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Text("Export & Remove", fontWeight = FontWeight.Bold)
-                    }
-                },
-                dismissButton = {
-                    Button(
-                        onClick = { viewModel.keepExportedData() },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.15f), contentColor = PremiumWhite),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Text("Keep Data", fontWeight = FontWeight.Bold)
-                    }
-                }
+            ExportCompletePopup(
+                exportState = exportState,
+                task = task,
+                onLocateZip = { openZipFile(context, exportState.zipPath) },
+                onShareZip = { shareZipFile(context, exportState.zipPath) },
+                onKeepData = { viewModel.keepExportedData() },
+                onRemoveData = { viewModel.removeExportedLinks(exportState.exportedLinkIds) }
             )
         }
 
@@ -878,7 +811,7 @@ fun WorkingEvidenceBottomSheet(
     isProcessingScreenshots: Boolean,
     onAddScreenshot: () -> Unit,
     onDeleteScreenshot: (Screenshot) -> Unit,
-    onCompleteAndNext: (List<String>) -> Unit,
+    onCompleteAndNext: (workingReason: String, evidenceUrls: List<String>) -> Unit,
     onDismiss: () -> Unit
 ) {
     val existingLinks = remember(link) {
@@ -886,6 +819,18 @@ fun WorkingEvidenceBottomSheet(
     }
     val evidenceLinks = remember { mutableStateListOf<String>().apply { addAll(existingLinks) } }
     var pasteLinkInput by remember { mutableStateOf("") }
+
+    var workingReason by remember(link) {
+        mutableStateOf(link.workingReason ?: link.notes ?: "")
+    }
+    var validationError by remember { mutableStateOf<String?>(null) }
+
+    val quickReasonChips = listOf(
+        "Link is working properly and opens successfully.",
+        "Page is active and verified.",
+        "Content is accessible and valid evidence found.",
+        "Account active and post accessible."
+    )
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -899,7 +844,7 @@ fun WorkingEvidenceBottomSheet(
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 32.dp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+            verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             // Header
             Row(
@@ -915,7 +860,7 @@ fun WorkingEvidenceBottomSheet(
                         color = Color(0xFF34C759)
                     )
                     Text(
-                        text = "Attach screenshot and evidence link",
+                        text = "Provide explanation and attach evidence",
                         style = MaterialTheme.typography.bodySmall,
                         color = SilverMetallic.copy(alpha = 0.6f)
                     )
@@ -926,7 +871,113 @@ fun WorkingEvidenceBottomSheet(
                 }
             }
 
-            // Screenshots Section
+            // 1. REASON BOX (MANDATORY REQUIREMENT: "Why did you select WORKING?")
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "Why did you select WORKING?",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = PremiumWhite
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "*",
+                        color = Color(0xFFFF3B30),
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+
+                Text(
+                    text = "A reason is required before saving this result.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SilverMetallic.copy(alpha = 0.6f)
+                )
+
+                // Quick suggestions chips
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(quickReasonChips) { chip ->
+                        val isSelected = workingReason == chip
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    workingReason = chip
+                                    validationError = null
+                                },
+                            color = if (isSelected) Color(0xFF34C759).copy(alpha = 0.2f) else Color.White.copy(alpha = 0.05f),
+                            border = BorderStroke(1.dp, if (isSelected) Color(0xFF34C759) else Color.White.copy(alpha = 0.08f))
+                        ) {
+                            Text(
+                                text = chip,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                color = if (isSelected) Color(0xFF34C759) else SilverMetallic,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Text input / textarea
+                OutlinedTextField(
+                    value = workingReason,
+                    onValueChange = {
+                        workingReason = it
+                        if (it.trim().isNotBlank()) {
+                            validationError = null
+                        }
+                    },
+                    placeholder = {
+                        Text(
+                            text = "e.g. Link is working properly and opens successfully.",
+                            color = SilverMetallic.copy(alpha = 0.4f),
+                            fontSize = 13.sp
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 90.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    isError = validationError != null,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = Color.Black.copy(alpha = 0.25f),
+                        unfocusedContainerColor = Color.Black.copy(alpha = 0.2f),
+                        focusedBorderColor = Color(0xFF34C759),
+                        unfocusedBorderColor = if (validationError != null) Color(0xFFFF3B30) else Color.White.copy(alpha = 0.1f),
+                        focusedTextColor = PremiumWhite,
+                        unfocusedTextColor = PremiumWhite
+                    )
+                )
+
+                // Clear validation error message
+                if (validationError != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0x22FF3B30), RoundedCornerShape(8.dp))
+                            .border(1.dp, Color(0xFFFF3B30).copy(alpha = 0.4f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ErrorOutline,
+                            contentDescription = null,
+                            tint = Color(0xFFFF3B30),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = validationError ?: "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFFF3B30),
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+
+            // 2. Screenshots Section
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1026,7 +1077,7 @@ fun WorkingEvidenceBottomSheet(
                 }
             }
 
-            // Evidence Links Section (Allows 1 or multiple, paste multi-links with automatic split)
+            // 3. Evidence Links Section
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = "EVIDENCE LINKS",
@@ -1119,11 +1170,16 @@ fun WorkingEvidenceBottomSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
-            // Complete & Next Button
+            // 4. Complete & Next Button (Validates required reason)
             Button(
                 onClick = {
+                    val trimmed = workingReason.trim()
+                    if (trimmed.isEmpty()) {
+                        validationError = "Please provide a reason before saving this result."
+                        return@Button
+                    }
                     if (pasteLinkInput.isNotBlank()) {
                         val splitUrls = pasteLinkInput.split(Regex("[\\r\\n\\s]+")).map { it.trim() }.filter { it.isNotBlank() }
                         splitUrls.forEach { u ->
@@ -1131,7 +1187,7 @@ fun WorkingEvidenceBottomSheet(
                             if (!evidenceLinks.contains(formatted)) evidenceLinks.add(formatted)
                         }
                     }
-                    onCompleteAndNext(evidenceLinks.toList())
+                    onCompleteAndNext(trimmed, evidenceLinks.toList())
                 },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1164,20 +1220,28 @@ fun FailedEvidenceBottomSheet(
     isProcessingScreenshots: Boolean,
     onAddScreenshot: () -> Unit,
     onDeleteScreenshot: (Screenshot) -> Unit,
-    onCompleteAndNext: (reason: String, region: String?, otherDetails: String?) -> Unit,
+    onCompleteAndNext: (reason: String, region: String?, customExplanation: String?) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var selectedReason by remember { mutableStateOf("PTA Blocked") }
+    var selectedReasonChip by remember { mutableStateOf("Link is not opening") }
+    var failureReasonText by remember(link) {
+        mutableStateOf(link.notWorkingReason ?: "Link is not opening")
+    }
     var selectedRegion by remember { mutableStateOf<String?>(null) }
-    var otherDetails by remember { mutableStateOf("") }
+    var validationError by remember { mutableStateOf<String?>(null) }
 
     val failureReasons = listOf(
+        "Link is not opening",
+        "Page unavailable",
+        "Invalid URL",
+        "Account not found",
+        "Access blocked",
         "PTA Blocked",
         "Platform Blocked",
         "Low Profile",
         "Blasphemy",
         "No Evidence",
-        "Other"
+        "Other reason"
     )
 
     val regions = listOf(
@@ -1201,7 +1265,7 @@ fun FailedEvidenceBottomSheet(
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 32.dp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+            verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             // Header
             Row(
@@ -1217,7 +1281,7 @@ fun FailedEvidenceBottomSheet(
                         color = Color(0xFFFF3B30)
                     )
                     Text(
-                        text = "Select failure reason and optional region",
+                        text = "Select or write failure explanation",
                         style = MaterialTheme.typography.bodySmall,
                         color = SilverMetallic.copy(alpha = 0.6f)
                     )
@@ -1228,70 +1292,133 @@ fun FailedEvidenceBottomSheet(
                 }
             }
 
-            // Reason Chips
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // 1. REASON BOX (MANDATORY REQUIREMENT: "Why did you select FAILED?")
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "Why did you select FAILED?",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = PremiumWhite
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "*",
+                        color = Color(0xFFFF3B30),
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+
                 Text(
-                    text = "SELECT REASON",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = SilverMetallic
+                    text = "A reason is required before saving this result.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SilverMetallic.copy(alpha = 0.6f)
                 )
 
-                // 2-column or wrapping chip grid
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    failureReasons.chunked(2).forEach { rowItems ->
+                // Reason Selection Chips
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    failureReasons.chunked(3).forEach { rowItems ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             rowItems.forEach { reason ->
+                                val isSelected = selectedReasonChip == reason
                                 Surface(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .clickable { selectedReason = reason },
-                                    color = if (selectedReason == reason) Color(0xFFFF3B30) else Color.White.copy(alpha = 0.05f),
-                                    border = BorderStroke(1.dp, if (selectedReason == reason) Color(0xFFFF3B30) else Color.White.copy(alpha = 0.08f))
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            selectedReasonChip = reason
+                                            failureReasonText = reason
+                                            validationError = null
+                                        },
+                                    color = if (isSelected) Color(0xFFFF3B30) else Color.White.copy(alpha = 0.05f),
+                                    border = BorderStroke(1.dp, if (isSelected) Color(0xFFFF3B30) else Color.White.copy(alpha = 0.08f))
                                 ) {
                                     Box(
-                                        modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp),
+                                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
                                             text = reason,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = if (selectedReason == reason) FontWeight.ExtraBold else FontWeight.Medium,
-                                            color = if (selectedReason == reason) Color.White else SilverMetallic,
-                                            textAlign = TextAlign.Center
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                                            color = if (isSelected) Color.White else SilverMetallic,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 1
                                         )
                                     }
                                 }
                             }
+                            if (rowItems.size < 3) {
+                                Spacer(modifier = Modifier.weight((3 - rowItems.size).toFloat()))
+                            }
                         }
                     }
                 }
-            }
 
-            // If "Other" selected, show optional text field
-            if (selectedReason == "Other") {
+                Spacer(modifier = Modifier.height(2.dp))
+
+                // Textarea for failure explanation
                 OutlinedTextField(
-                    value = otherDetails,
-                    onValueChange = { otherDetails = it },
-                    placeholder = { Text("Specify failure reason...", color = SilverMetallic.copy(alpha = 0.4f)) },
-                    modifier = Modifier.fillMaxWidth(),
+                    value = failureReasonText,
+                    onValueChange = {
+                        failureReasonText = it
+                        if (it.trim().isNotBlank()) {
+                            validationError = null
+                        }
+                    },
+                    placeholder = {
+                        Text(
+                            text = "Enter failure reason (e.g. Link is not opening, PTA Blocked, etc.)",
+                            color = SilverMetallic.copy(alpha = 0.4f),
+                            fontSize = 13.sp
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 90.dp),
                     shape = RoundedCornerShape(14.dp),
+                    isError = validationError != null,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = Color.Black.copy(alpha = 0.2f),
+                        focusedContainerColor = Color.Black.copy(alpha = 0.25f),
                         unfocusedContainerColor = Color.Black.copy(alpha = 0.2f),
                         focusedBorderColor = Color(0xFFFF3B30),
-                        unfocusedBorderColor = Color.White.copy(alpha = 0.08f),
+                        unfocusedBorderColor = if (validationError != null) Color(0xFFFF3B30) else Color.White.copy(alpha = 0.1f),
                         focusedTextColor = PremiumWhite,
                         unfocusedTextColor = PremiumWhite
                     )
                 )
+
+                // Clear validation error message
+                if (validationError != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0x22FF3B30), RoundedCornerShape(8.dp))
+                            .border(1.dp, Color(0xFFFF3B30).copy(alpha = 0.4f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ErrorOutline,
+                            contentDescription = null,
+                            tint = Color(0xFFFF3B30),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = validationError ?: "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFFF3B30),
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
             }
 
-            // Region Chips (OPTIONAL)
+            // 2. Region Chips (OPTIONAL)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = "REGION (OPTIONAL)",
@@ -1324,7 +1451,7 @@ fun FailedEvidenceBottomSheet(
                 }
             }
 
-            // Screenshot Section (OPTIONAL)
+            // 3. Screenshot Section (OPTIONAL)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1389,12 +1516,17 @@ fun FailedEvidenceBottomSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
-            // Complete & Next Button
+            // 4. Complete & Next Button (Validates required reason)
             Button(
                 onClick = {
-                    onCompleteAndNext(selectedReason, selectedRegion, otherDetails)
+                    val trimmed = failureReasonText.trim()
+                    if (trimmed.isEmpty()) {
+                        validationError = "Please provide a reason before saving this result."
+                        return@Button
+                    }
+                    onCompleteAndNext(selectedReasonChip, selectedRegion, trimmed)
                 },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1498,6 +1630,15 @@ fun JumpToLinkBottomSheet(
                                     color = SilverMetallic.copy(alpha = 0.6f),
                                     maxLines = 1
                                 )
+                                if (!item.displayReason.isNullOrBlank()) {
+                                    Text(
+                                        text = "Reason: ${item.displayReason}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (item.status == "WORKING") Color(0xFF34C759) else Color(0xFFFF3B30),
+                                        maxLines = 1,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
                             }
                             Spacer(modifier = Modifier.width(8.dp))
                             WorkflowStatusBadge(status = item.status)
@@ -1531,5 +1672,512 @@ fun WorkflowStatusBadge(status: String) {
             fontWeight = FontWeight.ExtraBold,
             fontSize = 9.sp
         )
+    }
+}
+
+// ================= BOTTOM SHEET 4: REPORT PREVIEW BEFORE EXPORT (Requirement 8) =================
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ReportPreviewBottomSheet(
+    task: Task,
+    allLinks: List<Link>,
+    onExportZip: (customUserName: String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("mdf_prefs", Context.MODE_PRIVATE) }
+    var userNameInput by remember {
+        mutableStateOf(prefs.getString("operator_name", "Analyst 01") ?: "Analyst 01")
+    }
+    val completedLinks = remember(allLinks) {
+        allLinks.filter { it.status == "WORKING" || it.status == "NOT_WORKING" }
+    }
+    val workingCount = completedLinks.count { it.status == "WORKING" }
+    val failedCount = completedLinks.count { it.status == "NOT_WORKING" }
+    val pendingCount = allLinks.count { it.status == "PENDING" || it.status == "OPENED" }
+    val totalCount = allLinks.size
+    val successRate = if (completedLinks.isNotEmpty()) (workingCount * 100) / completedLinks.size else 0
+
+    val dateFormat = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
+    val exportDateStr = remember { dateFormat.format(Date()) }
+
+    val platforms = remember(allLinks) {
+        allLinks.map { it.platform }.distinct().filter { it.isNotBlank() }
+    }
+    val platformText = if (platforms.isEmpty()) "Multi-Platform" else platforms.joinToString(", ")
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF1C1C1E),
+        dragHandle = { BottomSheetDefaults.DragHandle(color = SilverMetallic.copy(alpha = 0.4f)) },
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 32.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "Report Preview",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = PremiumWhite
+                    )
+                    Text(
+                        text = "Review report.pdf and package export data",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SilverMetallic.copy(alpha = 0.6f)
+                    )
+                }
+
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Default.Close, contentDescription = "Close", tint = SilverMetallic)
+                }
+            }
+
+            // PDF Included Notice Badge
+            Surface(
+                color = AccentBlue.copy(alpha = 0.15f),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, AccentBlue.copy(alpha = 0.3f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.PictureAsPdf, contentDescription = null, tint = AccentBlue, modifier = Modifier.size(24.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = "report.pdf Included in Archive",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = PremiumWhite
+                        )
+                        Text(
+                            text = "Generated from final verified data and placed at the root of the ZIP.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SilverMetallic
+                        )
+                    }
+                }
+            }
+
+            // User & Batch Information Card
+            Surface(
+                color = Color.White.copy(alpha = 0.04f),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "REPORT METADATA",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = SilverMetallic
+                    )
+
+                    // User name field
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("User / Analyst:", style = MaterialTheme.typography.bodyMedium, color = SilverMetallic)
+                        OutlinedTextField(
+                            value = userNameInput,
+                            onValueChange = {
+                                userNameInput = it
+                                prefs.edit().putString("operator_name", it).apply()
+                            },
+                            singleLine = true,
+                            modifier = Modifier.width(170.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = PremiumWhite,
+                                unfocusedTextColor = PremiumWhite,
+                                focusedBorderColor = AccentBlue,
+                                unfocusedBorderColor = Color.White.copy(alpha = 0.15f)
+                            ),
+                            textStyle = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Batch Name:", style = MaterialTheme.typography.bodyMedium, color = SilverMetallic)
+                        Text(task.taskName, style = MaterialTheme.typography.bodyMedium, color = PremiumWhite, fontWeight = FontWeight.Bold)
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Platform(s):", style = MaterialTheme.typography.bodyMedium, color = SilverMetallic)
+                        Text(platformText, style = MaterialTheme.typography.bodyMedium, color = PremiumWhite, fontWeight = FontWeight.Bold)
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Export Date:", style = MaterialTheme.typography.bodyMedium, color = SilverMetallic)
+                        Text(exportDateStr, style = MaterialTheme.typography.bodyMedium, color = PremiumWhite)
+                    }
+                }
+            }
+
+            // Summary Statistics Grid
+            Surface(
+                color = Color.White.copy(alpha = 0.04f),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = "EXPORT SUMMARY",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = SilverMetallic
+                    )
+
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        ReportSummaryItem(label = "Total", value = "$totalCount", color = PremiumWhite)
+                        ReportSummaryItem(label = "To Export", value = "${completedLinks.size}", color = AccentBlue)
+                        ReportSummaryItem(label = "Working", value = "$workingCount", color = Color(0xFF34C759))
+                        ReportSummaryItem(label = "Failed", value = "$failedCount", color = Color(0xFFFF3B30))
+                        ReportSummaryItem(label = "Success Rate", value = "$successRate%", color = Color(0xFF34C759))
+                    }
+                }
+            }
+
+            // Detailed Links List Preview with Status and Reasons
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "LINKS TO BE EXPORTED (${completedLinks.size})",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = SilverMetallic
+                )
+
+                if (completedLinks.isEmpty()) {
+                    Text(
+                        text = "No completed links yet. Mark links as WORKING or FAILED to export.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SilverMetallic.copy(alpha = 0.6f)
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 240.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(completedLinks, key = { it.id }) { link ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color.White.copy(alpha = 0.03f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.05f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "${link.mdfId} • ${link.platform}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = PremiumWhite
+                                        )
+                                        WorkflowStatusBadge(status = link.status)
+                                    }
+
+                                    Text(
+                                        text = link.url,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = SilverMetallic.copy(alpha = 0.7f),
+                                        maxLines = 1
+                                    )
+
+                                    if (!link.displayReason.isNullOrBlank()) {
+                                        Text(
+                                            text = "Reason: ${link.displayReason}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (link.status == "WORKING") Color(0xFF34C759) else Color(0xFFFF3B30),
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            // Action Buttons: Close & Export ZIP
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = PremiumWhite),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(56.dp)
+                ) {
+                    Text("Close", fontWeight = FontWeight.Bold)
+                }
+
+                Button(
+                    onClick = { onExportZip(userNameInput) },
+                    enabled = completedLinks.isNotEmpty(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AccentBlue,
+                        contentColor = Color.White,
+                        disabledContainerColor = Color.White.copy(alpha = 0.08f),
+                        disabledContentColor = SilverMetallic.copy(alpha = 0.3f)
+                    ),
+                    modifier = Modifier
+                        .weight(1.5f)
+                        .height(56.dp)
+                ) {
+                    Icon(Icons.Default.Archive, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Export ZIP", fontWeight = FontWeight.ExtraBold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ReportSummaryItem(label: String, value: String, color: Color) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(text = label, style = MaterialTheme.typography.labelSmall, color = SilverMetallic, fontSize = 10.sp)
+        Text(text = value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = color)
+    }
+}
+
+// ================= EXPORT COMPLETE POPUP (Requirement 9) =================
+@Composable
+fun ExportCompletePopup(
+    exportState: ExportUiState,
+    task: Task?,
+    onLocateZip: () -> Unit,
+    onShareZip: () -> Unit,
+    onKeepData: () -> Unit,
+    onRemoveData: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onKeepData,
+        containerColor = Color(0xFF1C1C1E),
+        titleContentColor = PremiumWhite,
+        textContentColor = SilverMetallic,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.CheckCircle,
+                    contentDescription = null,
+                    tint = Color(0xFF34C759),
+                    modifier = Modifier.size(28.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = "Export Complete ✓",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(
+                    text = "Your ZIP file has been successfully created.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = SilverMetallic
+                )
+
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color.White.copy(alpha = 0.05f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        // ZIP File Name
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.FolderZip, contentDescription = null, tint = AccentBlue, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = exportState.zipFileName.ifBlank { "MF_Evidence_${task?.taskName ?: "export"}.zip" },
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Bold,
+                                color = PremiumWhite
+                            )
+                        }
+
+                        // File Size
+                        if (exportState.zipSizeFormatted.isNotBlank()) {
+                            Text(
+                                text = "• File Size: ${exportState.zipSizeFormatted}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SilverMetallic
+                            )
+                        }
+
+                        Text(
+                            text = "• ${exportState.linksExported} links & ${exportState.screenshotsExported} screenshots archived",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SilverMetallic
+                        )
+
+                        // Report Included Confirmation Badge
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color(0xFF34C759).copy(alpha = 0.15f),
+                            border = BorderStroke(1.dp, Color(0xFF34C759).copy(alpha = 0.3f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.Check, contentDescription = null, tint = Color(0xFF34C759), modifier = Modifier.size(14.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "report.pdf included in ZIP",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF34C759)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Locate ZIP / Open / Share Buttons
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = onLocateZip,
+                        colors = ButtonDefaults.buttonColors(containerColor = AccentBlue, contentColor = Color.White),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Locate ZIP", fontWeight = FontWeight.Bold)
+                    }
+
+                    OutlinedButton(
+                        onClick = onShareZip,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = PremiumWhite),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Share ZIP", fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                Text(
+                    text = "Would you like to clear exported items from this package?",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SilverMetallic.copy(alpha = 0.7f)
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onRemoveData,
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF3B30), contentColor = Color.White),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text("Export & Remove", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            Button(
+                onClick = onKeepData,
+                colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.12f), contentColor = PremiumWhite),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text("Keep Data", fontWeight = FontWeight.Bold)
+            }
+        }
+    )
+}
+
+// Helper methods for opening & sharing exported ZIP
+private fun openZipFile(context: Context, zipPath: String) {
+    if (zipPath.isBlank()) {
+        Toast.makeText(context, "Archive saved in storage folder", Toast.LENGTH_SHORT).show()
+        return
+    }
+    try {
+        val uri = if (zipPath.startsWith("content://")) {
+            Uri.parse(zipPath)
+        } else {
+            val file = File(zipPath)
+            FileProvider.getUriForFile(context, "${context.packageName}.provider", file)
+        }
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/zip")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(Intent.createChooser(intent, "Open ZIP Archive"))
+    } catch (e: Exception) {
+        val clip = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clip.setPrimaryClip(ClipData.newPlainText("ZIP Path", zipPath))
+        Toast.makeText(context, "ZIP location copied to clipboard", Toast.LENGTH_LONG).show()
+    }
+}
+
+private fun shareZipFile(context: Context, zipPath: String) {
+    if (zipPath.isBlank()) return
+    try {
+        val uri = if (zipPath.startsWith("content://")) {
+            Uri.parse(zipPath)
+        } else {
+            val file = File(zipPath)
+            FileProvider.getUriForFile(context, "${context.packageName}.provider", file)
+        }
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "application/zip"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(Intent.createChooser(intent, "Share Evidence ZIP"))
+    } catch (e: Exception) {
+        Toast.makeText(context, "ZIP saved at: $zipPath", Toast.LENGTH_LONG).show()
     }
 }

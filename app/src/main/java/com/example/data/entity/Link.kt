@@ -30,5 +30,13 @@ data class Link(
     val postUrl: String? = null,
     val notWorkingReason: String? = null,
     val completionDate: Long? = null,
-    val screenshotCount: Int = 0
-)
+    val screenshotCount: Int = 0,
+    val workingReason: String? = null
+) {
+    val displayReason: String?
+        get() = when (status) {
+            "WORKING" -> workingReason ?: notes
+            "NOT_WORKING" -> notWorkingReason
+            else -> null
+        }
+}

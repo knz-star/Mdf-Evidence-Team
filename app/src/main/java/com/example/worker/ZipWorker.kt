@@ -52,6 +52,7 @@ class ZipWorker(context: Context, params: WorkerParameters) : CoroutineWorker(co
         val totalLinks = completedLinks.size
         var exportedScreenshotsCount = 0
         val tempZipFile = File(applicationContext.cacheDir, "temp_evidence_${taskId}_${System.currentTimeMillis()}.zip")
+        val pdfReportFile = File(applicationContext.cacheDir, "report_${taskId}_${System.currentTimeMillis()}.pdf")
 
         try {
             // Immediate progress update: Preparing
@@ -59,43 +60,59 @@ class ZipWorker(context: Context, params: WorkerParameters) : CoroutineWorker(co
                 "progress" to 5,
                 "current" to 0,
                 "total" to totalLinks,
-                "statusMessage" to "Preparing export snapshot ($totalLinks items)..."
+                "statusMessage" to "Generating report.pdf and preparing archive ($totalLinks items)..."
             ))
 
+            // Generate report.pdf matching the exact exported data
+            val customUserName = inputData.getString("userName")
+            val pdfGenerated = com.example.util.PdfReportGenerator.generatePdfReport(
+                context = applicationContext,
+                task = task,
+                links = completedLinks,
+                outputFile = pdfReportFile,
+                customUserName = customUserName
+            )
+
             ZipOutputStream(FileOutputStream(tempZipFile).buffered()).use { zos ->
+                // Mandatory requirement: Every ZIP must contain report.pdf at the root
+                if (pdfGenerated && pdfReportFile.exists()) {
+                    addToZip(zos, pdfReportFile, "report.pdf")
+                }
+
                 val chunks = completedLinks.chunked(5)
                 var processedCount = 0
 
                 for ((chunkIndex, chunkLinks) in chunks.withIndex()) {
                     if (isStopped) {
                         tempZipFile.delete()
+                        if (pdfReportFile.exists()) pdfReportFile.delete()
                         appDao.updateTask(task.copy(zipStatus = "NONE"))
                         return@withContext Result.failure(workDataOf("errorMessage" to "Export was cancelled by user."))
                     }
 
                     val partFolderName = "Part_${String.format("%03d", chunkIndex + 1)}"
                     
-                    val progressPercent = 5 + (processedCount * 85 / totalLinks)
+                    val progressPercent = 10 + (processedCount * 80 / totalLinks)
                     setProgress(workDataOf(
                         "progress" to progressPercent,
                         "current" to processedCount,
                         "total" to totalLinks,
-                        "statusMessage" to "Creating $partFolderName ($processedCount / $totalLinks items)..."
+                        "statusMessage" to "Archiving $partFolderName ($processedCount / $totalLinks items)..."
                     ))
 
                     // Write Links.txt for this part
                     val linksFile = File(applicationContext.cacheDir, "Links_${taskId}_${chunkIndex}.txt")
                     FileWriter(linksFile).use { writer ->
-                        writer.write("MDF EVIDENCE REPORT - $partFolderName\n")
+                        writer.write("MF LINKS PANEL - EVIDENCE REPORT - $partFolderName\n")
                         writer.write("====================================\n\n")
                         chunkLinks.forEach { link ->
                             writer.write("ID: ${link.mdfId}\n")
                             writer.write("URL: ${link.url}\n")
                             writer.write("Status: ${link.status}\n")
                             writer.write("Category: ${link.category ?: "N/A"}\n")
-                            writer.write("Notes: ${link.notes ?: "N/A"}\n")
+                            if (!link.displayReason.isNullOrBlank()) writer.write("Reason: ${link.displayReason}\n")
+                            if (!link.notes.isNullOrBlank()) writer.write("Notes: ${link.notes}\n")
                             if (!link.postUrl.isNullOrBlank()) writer.write("Post URL: ${link.postUrl}\n")
-                            if (!link.notWorkingReason.isNullOrBlank()) writer.write("Reason: ${link.notWorkingReason}\n")
                             writer.write("--------------------\n")
                         }
                     }
@@ -177,6 +194,9 @@ class ZipWorker(context: Context, params: WorkerParameters) : CoroutineWorker(co
             if (tempZipFile.exists()) {
                 tempZipFile.delete()
             }
+            if (pdfReportFile.exists()) {
+                pdfReportFile.delete()
+            }
 
             val formattedSize = Formatter.formatFileSize(applicationContext, finalFileSize)
             val exportedLinkIds = completedLinks.map { it.id }.toLongArray()
@@ -192,17 +212,23 @@ class ZipWorker(context: Context, params: WorkerParameters) : CoroutineWorker(co
 
             Result.success(workDataOf(
                 "zipPath" to finalPath,
+                "zipFileName" to finalFileName,
                 "linksCount" to totalLinks,
                 "screenshotsCount" to exportedScreenshotsCount,
                 "zipSize" to finalFileSize,
                 "zipSizeFormatted" to formattedSize,
                 "exportedLinkIds" to exportedLinkIds,
-                "taskId" to taskId
+                "taskId" to taskId,
+                "hasReportPdf" to true,
+                "reportPdfName" to "report.pdf"
             ))
         } catch (e: Exception) {
             e.printStackTrace()
             if (tempZipFile.exists()) {
                 tempZipFile.delete()
+            }
+            if (pdfReportFile.exists()) {
+                pdfReportFile.delete()
             }
             appDao.updateTask(task.copy(zipStatus = "NONE"))
             Result.failure(workDataOf("errorMessage" to (e.localizedMessage ?: "Unexpected error during ZIP creation.")))

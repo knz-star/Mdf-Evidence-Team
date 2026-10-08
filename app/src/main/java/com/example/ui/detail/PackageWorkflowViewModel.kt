@@ -47,6 +47,8 @@ data class ExportUiState(
     val screenshotsExported: Int = 0,
     val zipSizeFormatted: String = "",
     val zipPath: String = "",
+    val zipFileName: String = "",
+    val hasReportPdf: Boolean = true,
     val exportedLinkIds: List<Long> = emptyList(),
     val activeWorkId: UUID? = null
 )
@@ -234,8 +236,11 @@ class PackageWorkflowViewModel(
         }
     }
 
-    fun markWorkingAndNext(evidenceUrls: List<String>, category: String? = null) {
+    fun markWorkingAndNext(workingReason: String, evidenceUrls: List<String>, category: String? = null) {
         val link = currentLink.value ?: return
+        val trimmedReason = workingReason.trim()
+        if (trimmedReason.isEmpty()) return
+
         viewModelScope.launch {
             val serializedPostUrls = if (evidenceUrls.isNotEmpty()) {
                 evidenceUrls.joinToString("\n")
@@ -246,6 +251,8 @@ class PackageWorkflowViewModel(
             val updated = link.copy(
                 status = "WORKING",
                 category = category ?: link.category,
+                workingReason = trimmedReason,
+                notes = trimmedReason,
                 postUrl = serializedPostUrls,
                 completionDate = System.currentTimeMillis(),
                 screenshotCount = screenshotCount
@@ -258,24 +265,31 @@ class PackageWorkflowViewModel(
         }
     }
 
-    fun markFailedAndNext(reason: String, region: String?, otherDetails: String? = null) {
+    fun markFailedAndNext(reason: String, region: String?, customExplanation: String? = null) {
         val link = currentLink.value ?: return
-        viewModelScope.launch {
-            val fullReason = buildString {
-                append(reason)
-                if (!otherDetails.isNullOrBlank() && reason == "Other") {
-                    append(": ").append(otherDetails.trim())
-                }
-                if (!region.isNullOrBlank()) {
-                    append(" [Region: $region]")
-                }
-            }
+        val mainReason = reason.trim()
+        val customText = customExplanation?.trim().orEmpty()
 
+        val fullReason = when {
+            customText.isNotBlank() && mainReason.isNotBlank() && !customText.equals(mainReason, ignoreCase = true) -> {
+                "$mainReason: $customText"
+            }
+            customText.isNotBlank() -> customText
+            mainReason.isNotBlank() -> mainReason
+            else -> return // Validation requires reason
+        }
+
+        val reasonWithRegion = if (!region.isNullOrBlank()) {
+            "$fullReason [Region: ${region.trim()}]"
+        } else fullReason
+
+        viewModelScope.launch {
             val screenshotCount = repository.getScreenshotsForLinkSync(link.id).size
 
             val updated = link.copy(
                 status = "NOT_WORKING",
-                notWorkingReason = fullReason,
+                notWorkingReason = reasonWithRegion,
+                notes = reasonWithRegion,
                 completionDate = System.currentTimeMillis(),
                 screenshotCount = screenshotCount
             )
@@ -318,9 +332,12 @@ class PackageWorkflowViewModel(
     }
 
     // Export Management
-    fun startExport(context: Context) {
+    fun startExport(context: Context, userName: String? = null) {
         val workManager = WorkManager.getInstance(context)
         val dataBuilder = androidx.work.Data.Builder().putLong("taskId", taskId)
+        if (!userName.isNullOrBlank()) {
+            dataBuilder.putString("userName", userName.trim())
+        }
 
         val workRequest = OneTimeWorkRequestBuilder<ZipWorker>()
             .addTag("zip_export_$taskId")
@@ -330,7 +347,7 @@ class PackageWorkflowViewModel(
         _exportState.value = ExportUiState(
             isExporting = true,
             progressPercent = 5,
-            statusMessage = "Preparing export...",
+            statusMessage = "Generating report.pdf and packaging archive...",
             activeWorkId = workRequest.id
         )
 
@@ -347,7 +364,7 @@ class PackageWorkflowViewModel(
                         val progressPercent = progress.getInt("progress", _exportState.value.progressPercent)
                         val current = progress.getInt("current", _exportState.value.currentItem)
                         val total = progress.getInt("total", _exportState.value.totalItems)
-                        val statusMsg = progress.getString("statusMessage") ?: "Creating evidence archive..."
+                        val statusMsg = progress.getString("statusMessage") ?: "Creating evidence archive with report.pdf..."
 
                         _exportState.value = _exportState.value.copy(
                             isExporting = true,
@@ -363,6 +380,8 @@ class PackageWorkflowViewModel(
                         val screenshotsCount = output.getInt("screenshotsCount", 0)
                         val zipSizeFormatted = output.getString("zipSizeFormatted") ?: ""
                         val zipPath = output.getString("zipPath") ?: ""
+                        val zipFileName = output.getString("zipFileName") ?: ""
+                        val hasReport = output.getBoolean("hasReportPdf", true)
                         val exportedIds = output.getLongArray("exportedLinkIds")?.toList() ?: emptyList()
 
                         _exportState.value = ExportUiState(
@@ -372,6 +391,8 @@ class PackageWorkflowViewModel(
                             screenshotsExported = screenshotsCount,
                             zipSizeFormatted = zipSizeFormatted,
                             zipPath = zipPath,
+                            zipFileName = zipFileName,
+                            hasReportPdf = hasReport,
                             exportedLinkIds = exportedIds
                         )
                     }
