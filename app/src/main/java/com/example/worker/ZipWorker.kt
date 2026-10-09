@@ -103,7 +103,7 @@ class ZipWorker(context: Context, params: WorkerParameters) : CoroutineWorker(co
                     // Write Links.txt for this part
                     val linksFile = File(applicationContext.cacheDir, "Links_${taskId}_${chunkIndex}.txt")
                     FileWriter(linksFile).use { writer ->
-                        writer.write("MF LINKS PANEL - EVIDENCE REPORT - $partFolderName\n")
+                        writer.write("AL MUDAFIOON — EVIDENCE REPORT - $partFolderName\n")
                         writer.write("====================================\n\n")
                         chunkLinks.forEach { link ->
                             writer.write("ID: ${link.mdfId}\n")

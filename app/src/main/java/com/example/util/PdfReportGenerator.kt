@@ -108,7 +108,7 @@ object PdfReportGenerator {
             // Header Title
             boldPaint.color = Color.WHITE
             boldPaint.textSize = 14f
-            canvas.drawText("MF LINKS PANEL", MARGIN_X + 14f, cursorY + 22f, boldPaint)
+            canvas.drawText("Al Mudafioon — Evidence Panel", MARGIN_X + 14f, cursorY + 22f, boldPaint)
 
             subPaint.color = Color.rgb(203, 213, 225)
             subPaint.textSize = 8.5f
@@ -198,7 +198,7 @@ object PdfReportGenerator {
 
             subPaint.color = Color.rgb(148, 163, 184)
             subPaint.textSize = 7.5f
-            canvas.drawText("MF Links Panel — Evidence & Verification Report | Confidential", MARGIN_X, footerY, subPaint)
+            canvas.drawText("Al Mudafioon — Evidence & Verification Report | Confidential", MARGIN_X, footerY, subPaint)
 
             val pageLabel = "Page $pageNum"
             val pageLabelWidth = subPaint.measureText(pageLabel)
@@ -229,7 +229,7 @@ object PdfReportGenerator {
 
                 boldPaint.color = Color.WHITE
                 boldPaint.textSize = 9.5f
-                canvas.drawText("MF LINKS PANEL — Report (Continued)", MARGIN_X + 10f, cursorY + 16f, boldPaint)
+                canvas.drawText("Al Mudafioon — Report (Continued)", MARGIN_X + 10f, cursorY + 16f, boldPaint)
 
                 val contDate = "Batch: ${task.taskName}"
                 val contDateWidth = boldPaint.measureText(contDate)
