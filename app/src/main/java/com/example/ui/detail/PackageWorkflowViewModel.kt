@@ -236,6 +236,29 @@ class PackageWorkflowViewModel(
         }
     }
 
+    // Draft Persistence for Unsaved Work (Working and Failed flows)
+    data class WorkingDraft(val reason: String = "", val links: List<String> = emptyList())
+    data class FailedDraft(val mainChip: String = "Link is not opening", val customText: String = "", val region: String? = null)
+
+    private val workingDrafts = mutableMapOf<Long, WorkingDraft>()
+    private val failedDrafts = mutableMapOf<Long, FailedDraft>()
+
+    fun getWorkingDraft(linkId: Long): WorkingDraft? = workingDrafts[linkId]
+    fun saveWorkingDraft(linkId: Long, reason: String, links: List<String>) {
+        workingDrafts[linkId] = WorkingDraft(reason, links)
+    }
+    fun clearWorkingDraft(linkId: Long) {
+        workingDrafts.remove(linkId)
+    }
+
+    fun getFailedDraft(linkId: Long): FailedDraft? = failedDrafts[linkId]
+    fun saveFailedDraft(linkId: Long, mainChip: String, customText: String, region: String?) {
+        failedDrafts[linkId] = FailedDraft(mainChip, customText, region)
+    }
+    fun clearFailedDraft(linkId: Long) {
+        failedDrafts.remove(linkId)
+    }
+
     fun markWorkingAndNext(workingReason: String, evidenceUrls: List<String>, category: String? = null) {
         val link = currentLink.value ?: return
         val trimmedReason = workingReason.trim()
@@ -257,6 +280,7 @@ class PackageWorkflowViewModel(
                 completionDate = System.currentTimeMillis(),
                 screenshotCount = screenshotCount
             )
+            clearWorkingDraft(link.id)
             repository.updateLink(updated)
             triggerSavedNotification()
 
@@ -293,6 +317,7 @@ class PackageWorkflowViewModel(
                 completionDate = System.currentTimeMillis(),
                 screenshotCount = screenshotCount
             )
+            clearFailedDraft(link.id)
             repository.updateLink(updated)
             triggerSavedNotification()
 

@@ -618,6 +618,10 @@ fun PackageWorkflowScreen(
                 link = currentLink!!,
                 screenshots = currentScreenshots,
                 isProcessingScreenshots = isProcessingScreenshots,
+                initialDraft = viewModel.getWorkingDraft(currentLink!!.id),
+                onSaveDraft = { reason, urls ->
+                    viewModel.saveWorkingDraft(currentLink!!.id, reason, urls)
+                },
                 onAddScreenshot = {
                     photoPickerLauncher.launch(
                         androidx.activity.result.PickVisualMediaRequest(
@@ -640,6 +644,10 @@ fun PackageWorkflowScreen(
                 link = currentLink!!,
                 screenshots = currentScreenshots,
                 isProcessingScreenshots = isProcessingScreenshots,
+                initialDraft = viewModel.getFailedDraft(currentLink!!.id),
+                onSaveDraft = { chip, text, reg ->
+                    viewModel.saveFailedDraft(currentLink!!.id, chip, text, reg)
+                },
                 onAddScreenshot = {
                     photoPickerLauncher.launch(
                         androidx.activity.result.PickVisualMediaRequest(
@@ -809,21 +817,32 @@ fun WorkingEvidenceBottomSheet(
     link: Link,
     screenshots: List<Screenshot>,
     isProcessingScreenshots: Boolean,
+    initialDraft: PackageWorkflowViewModel.WorkingDraft? = null,
+    onSaveDraft: (reason: String, urls: List<String>) -> Unit = { _, _ -> },
     onAddScreenshot: () -> Unit,
     onDeleteScreenshot: (Screenshot) -> Unit,
     onCompleteAndNext: (workingReason: String, evidenceUrls: List<String>) -> Unit,
     onDismiss: () -> Unit
 ) {
     val existingLinks = remember(link) {
-        link.postUrl?.split("\n")?.filter { it.isNotBlank() } ?: emptyList()
+        if (initialDraft != null && initialDraft.links.isNotEmpty()) {
+            initialDraft.links
+        } else {
+            link.postUrl?.split("\n")?.filter { it.isNotBlank() } ?: emptyList()
+        }
     }
     val evidenceLinks = remember { mutableStateListOf<String>().apply { addAll(existingLinks) } }
     var pasteLinkInput by remember { mutableStateOf("") }
 
     var workingReason by remember(link) {
-        mutableStateOf(link.workingReason ?: link.notes ?: "")
+        mutableStateOf(initialDraft?.reason?.takeIf { it.isNotBlank() } ?: link.workingReason ?: link.notes ?: "")
     }
     var validationError by remember { mutableStateOf<String?>(null) }
+
+    // Auto-save draft on every change
+    LaunchedEffect(workingReason, evidenceLinks.toList()) {
+        onSaveDraft(workingReason, evidenceLinks.toList())
+    }
 
     val quickReasonChips = listOf(
         "Link is working properly and opens successfully.",
@@ -832,380 +851,459 @@ fun WorkingEvidenceBottomSheet(
         "Account active and post accessible."
     )
 
+    fun executeSubmit() {
+        val trimmed = workingReason.trim()
+        if (trimmed.isEmpty()) {
+            validationError = "Please provide a reason before saving this result."
+            return
+        }
+        if (pasteLinkInput.isNotBlank()) {
+            val splitUrls = pasteLinkInput.split(Regex("[\\r\\n\\s]+")).map { it.trim() }.filter { it.isNotBlank() }
+            splitUrls.forEach { u ->
+                val formatted = if (!u.startsWith("http://") && !u.startsWith("https://")) "https://$u" else u
+                if (!evidenceLinks.contains(formatted)) evidenceLinks.add(formatted)
+            }
+        }
+        onCompleteAndNext(trimmed, evidenceLinks.toList())
+    }
+
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = Color(0xFF1C1C1E),
-        dragHandle = { BottomSheetDefaults.DragHandle(color = SilverMetallic.copy(alpha = 0.4f)) },
+        onDismissRequest = {
+            onSaveDraft(workingReason, evidenceLinks.toList())
+            onDismiss()
+        },
+        containerColor = Color(0xF0181A20),
+        scrimColor = Color.Black.copy(alpha = 0.65f),
+        dragHandle = { BottomSheetDefaults.DragHandle(color = SilverMetallic.copy(alpha = 0.45f)) },
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 32.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+                .navigationBarsPadding()
+                .imePadding()
         ) {
-            // Header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            // ================= STICKY TOP LIQUID GLASS HEADER =================
+            Surface(
+                color = Color(0xCC1A1C24),
+                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.12f)),
+                shadowElevation = 4.dp,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Column {
-                    Text(
-                        text = "Working Evidence",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFF34C759)
-                    )
-                    Text(
-                        text = "Provide explanation and attach evidence",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = SilverMetallic.copy(alpha = 0.6f)
-                    )
-                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Close button + Title
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        IconButton(
+                            onClick = {
+                                onSaveDraft(workingReason, evidenceLinks.toList())
+                                onDismiss()
+                            },
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.08f))
+                        ) {
+                            Icon(Icons.Default.Close, contentDescription = "Close", tint = SilverMetallic, modifier = Modifier.size(18.dp))
+                        }
 
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Default.Close, contentDescription = "Close", tint = SilverMetallic)
+                        Spacer(modifier = Modifier.width(10.dp))
+
+                        Column {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .background(Color(0xFF34C759), CircleShape)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Working Evidence",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color(0xFF34C759)
+                                )
+                            }
+                            Text(
+                                text = "Auto-saved draft",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SilverMetallic.copy(alpha = 0.5f),
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    // MANDATORY: Complete & Next Button moved to TOP-RIGHT
+                    Button(
+                        onClick = { executeSubmit() },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF34C759),
+                            contentColor = Color.White
+                        ),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        modifier = Modifier.height(40.dp)
+                    ) {
+                        Text(
+                            text = "Complete & Next",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 13.sp
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(Icons.Default.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
+                    }
                 }
             }
 
-            // 1. REASON BOX (MANDATORY REQUIREMENT: "Why did you select WORKING?")
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "Why did you select WORKING?",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = PremiumWhite
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "*",
-                        color = Color(0xFFFF3B30),
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                }
-
-                Text(
-                    text = "A reason is required before saving this result.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = SilverMetallic.copy(alpha = 0.6f)
-                )
-
-                // Quick suggestions chips
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(quickReasonChips) { chip ->
-                        val isSelected = workingReason == chip
-                        Surface(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable {
-                                    workingReason = chip
-                                    validationError = null
-                                },
-                            color = if (isSelected) Color(0xFF34C759).copy(alpha = 0.2f) else Color.White.copy(alpha = 0.05f),
-                            border = BorderStroke(1.dp, if (isSelected) Color(0xFF34C759) else Color.White.copy(alpha = 0.08f))
+            // ================= SCROLLABLE CONTENT AREA =================
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                // Validation Error Banner (if any)
+                if (validationError != null) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = Color(0x33FF3B30),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, Color(0xFFFF3B30).copy(alpha = 0.5f))
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(12.dp)
                         ) {
+                            Icon(Icons.Default.ErrorOutline, contentDescription = null, tint = Color(0xFFFF3B30), modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = chip,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isSelected) Color(0xFF34C759) else SilverMetallic,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                text = validationError ?: "",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFFFF453A),
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }
                 }
 
-                // Text input / textarea
-                OutlinedTextField(
-                    value = workingReason,
-                    onValueChange = {
-                        workingReason = it
-                        if (it.trim().isNotBlank()) {
-                            validationError = null
-                        }
-                    },
-                    placeholder = {
-                        Text(
-                            text = "e.g. Link is working properly and opens successfully.",
-                            color = SilverMetallic.copy(alpha = 0.4f),
-                            fontSize = 13.sp
-                        )
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 90.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    isError = validationError != null,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = Color.Black.copy(alpha = 0.25f),
-                        unfocusedContainerColor = Color.Black.copy(alpha = 0.2f),
-                        focusedBorderColor = Color(0xFF34C759),
-                        unfocusedBorderColor = if (validationError != null) Color(0xFFFF3B30) else Color.White.copy(alpha = 0.1f),
-                        focusedTextColor = PremiumWhite,
-                        unfocusedTextColor = PremiumWhite
-                    )
-                )
-
-                // Clear validation error message
-                if (validationError != null) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(Color(0x22FF3B30), RoundedCornerShape(8.dp))
-                            .border(1.dp, Color(0xFFFF3B30).copy(alpha = 0.4f), RoundedCornerShape(8.dp))
-                            .padding(horizontal = 10.dp, vertical = 8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ErrorOutline,
-                            contentDescription = null,
-                            tint = Color(0xFFFF3B30),
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = validationError ?: "",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFFFF3B30),
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-            }
-
-            // 2. Screenshots Section
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                // 1. REASON BOX (MANDATORY REQUIREMENT: "Why did you select WORKING?")
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color.White.copy(alpha = 0.04f),
+                    border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.1f)),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = "SCREENSHOTS (${screenshots.size})",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = SilverMetallic
-                    )
-
-                    Button(
-                        onClick = onAddScreenshot,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color.White.copy(alpha = 0.1f),
-                            contentColor = PremiumWhite
-                        ),
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("+ Add Screenshot", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                    }
-                }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "Why did you select WORKING?",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = PremiumWhite
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "*",
+                                color = Color(0xFFFF3B30),
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
 
-                if (isProcessingScreenshots) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(vertical = 8.dp)
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            color = PremiumWhite,
-                            strokeWidth = 2.dp
+                        Text(
+                            text = "A reason is required before saving this result.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SilverMetallic.copy(alpha = 0.65f),
+                            fontSize = 12.sp
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Saving screenshot...", style = MaterialTheme.typography.bodySmall, color = SilverMetallic)
-                    }
-                }
 
-                if (screenshots.isNotEmpty()) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(screenshots, key = { it.id }) { item ->
-                            Box(
-                                modifier = Modifier
-                                    .size(100.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(14.dp))
-                            ) {
-                                AsyncImage(
-                                    model = File(item.filePath),
-                                    contentDescription = "Screenshot",
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentScale = ContentScale.Crop
-                                )
-                                IconButton(
-                                    onClick = { onDeleteScreenshot(item) },
+                        // Quick suggestions chips
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(quickReasonChips) { chip ->
+                                val isSelected = workingReason == chip
+                                Surface(
                                     modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(4.dp)
-                                        .size(24.dp)
-                                        .background(Color.Black.copy(alpha = 0.7f), CircleShape)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            workingReason = chip
+                                            validationError = null
+                                        },
+                                    color = if (isSelected) Color(0xFF34C759).copy(alpha = 0.25f) else Color.White.copy(alpha = 0.06f),
+                                    border = BorderStroke(1.dp, if (isSelected) Color(0xFF34C759) else Color.White.copy(alpha = 0.12f))
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Close,
-                                        contentDescription = "Remove",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(14.dp)
+                                    Text(
+                                        text = chip,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (isSelected) Color(0xFF34C759) else SilverMetallic,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                     )
                                 }
                             }
                         }
+
+                        // Text input / textarea
+                        OutlinedTextField(
+                            value = workingReason,
+                            onValueChange = {
+                                workingReason = it
+                                if (it.trim().isNotBlank()) {
+                                    validationError = null
+                                }
+                            },
+                            placeholder = {
+                                Text(
+                                    text = "e.g. Link is working properly and opens successfully.",
+                                    color = SilverMetallic.copy(alpha = 0.4f),
+                                    fontSize = 13.sp
+                                )
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 90.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            isError = validationError != null,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = Color.Black.copy(alpha = 0.35f),
+                                unfocusedContainerColor = Color.Black.copy(alpha = 0.25f),
+                                focusedBorderColor = Color(0xFF34C759),
+                                unfocusedBorderColor = if (validationError != null) Color(0xFFFF3B30) else Color.White.copy(alpha = 0.12f),
+                                focusedTextColor = PremiumWhite,
+                                unfocusedTextColor = PremiumWhite
+                            )
+                        )
                     }
-                } else {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(72.dp)
-                            .clickable(onClick = onAddScreenshot),
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color.White.copy(alpha = 0.04f),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))
+                }
+
+                // 2. Screenshots Section
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color.White.copy(alpha = 0.04f),
+                    border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.1f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxSize(),
-                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, tint = SilverMetallic.copy(alpha = 0.5f))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Tap to add evidence screenshot", style = MaterialTheme.typography.bodySmall, color = SilverMetallic.copy(alpha = 0.6f))
+                            Text(
+                                text = "SCREENSHOTS (${screenshots.size})",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = SilverMetallic
+                            )
+
+                            Button(
+                                onClick = onAddScreenshot,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color.White.copy(alpha = 0.12f),
+                                    contentColor = PremiumWhite
+                                ),
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("+ Add Screenshot", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            }
                         }
-                    }
-                }
-            }
 
-            // 3. Evidence Links Section
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "EVIDENCE LINKS",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = SilverMetallic
-                )
+                        if (isProcessingScreenshots) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(vertical = 4.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    color = PremiumWhite,
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Saving screenshot...", style = MaterialTheme.typography.bodySmall, color = SilverMetallic)
+                            }
+                        }
 
-                // Input Box for adding links (single or multiple lines)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedTextField(
-                        value = pasteLinkInput,
-                        onValueChange = { pasteLinkInput = it },
-                        placeholder = { Text("Paste evidence link(s)...", color = SilverMetallic.copy(alpha = 0.4f), fontSize = 13.sp) },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = Color.Black.copy(alpha = 0.2f),
-                            unfocusedContainerColor = Color.Black.copy(alpha = 0.2f),
-                            focusedBorderColor = Color(0xFF34C759),
-                            unfocusedBorderColor = Color.White.copy(alpha = 0.08f),
-                            focusedTextColor = PremiumWhite,
-                            unfocusedTextColor = PremiumWhite
-                        )
-                    )
-
-                    Spacer(modifier = Modifier.width(8.dp))
-
-                    Button(
-                        onClick = {
-                            if (pasteLinkInput.isNotBlank()) {
-                                val splitUrls = pasteLinkInput
-                                    .split(Regex("[\\r\\n\\s]+"))
-                                    .map { it.trim().removeSuffix(",").removeSuffix(";") }
-                                    .filter { it.isNotBlank() }
-
-                                splitUrls.forEach { u ->
-                                    val formatted = if (!u.startsWith("http://") && !u.startsWith("https://")) "https://$u" else u
-                                    if (!evidenceLinks.contains(formatted)) {
-                                        evidenceLinks.add(formatted)
+                        if (screenshots.isNotEmpty()) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                items(screenshots, key = { it.id }) { item ->
+                                    Box(
+                                        modifier = Modifier
+                                            .size(90.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(14.dp))
+                                    ) {
+                                        AsyncImage(
+                                            model = File(item.filePath),
+                                            contentDescription = "Screenshot",
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                        IconButton(
+                                            onClick = { onDeleteScreenshot(item) },
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(4.dp)
+                                                .size(24.dp)
+                                                .background(Color.Black.copy(alpha = 0.75f), CircleShape)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Close,
+                                                contentDescription = "Remove",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
                                     }
                                 }
-                                pasteLinkInput = ""
                             }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF34C759), contentColor = Color.White),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.height(54.dp)
-                    ) {
-                        Text("+ Add", fontWeight = FontWeight.Bold)
-                    }
-                }
-
-                // List of added evidence links
-                if (evidenceLinks.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        evidenceLinks.forEach { url ->
+                        } else {
                             Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = Color.White.copy(alpha = 0.05f),
-                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f)),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(64.dp)
+                                    .clickable(onClick = onAddScreenshot),
+                                shape = RoundedCornerShape(14.dp),
+                                color = Color.White.copy(alpha = 0.03f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    modifier = Modifier.fillMaxSize(),
+                                    horizontalArrangement = Arrangement.Center,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(Icons.Default.Link, contentDescription = null, tint = Color(0xFF34C759), modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, tint = SilverMetallic.copy(alpha = 0.5f))
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = url,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = PremiumWhite,
-                                        modifier = Modifier.weight(1f),
-                                        maxLines = 1
-                                    )
-                                    IconButton(
-                                        onClick = { evidenceLinks.remove(url) },
-                                        modifier = Modifier.size(22.dp)
+                                    Text("Tap to add evidence screenshot", style = MaterialTheme.typography.bodySmall, color = SilverMetallic.copy(alpha = 0.6f))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 3. Evidence Links Section
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color.White.copy(alpha = 0.04f),
+                    border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.1f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "EVIDENCE LINKS",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = SilverMetallic
+                        )
+
+                        // Input Box for adding links (single or multiple lines)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = pasteLinkInput,
+                                onValueChange = { pasteLinkInput = it },
+                                placeholder = { Text("Paste evidence link(s)...", color = SilverMetallic.copy(alpha = 0.4f), fontSize = 13.sp) },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = Color.Black.copy(alpha = 0.3f),
+                                    unfocusedContainerColor = Color.Black.copy(alpha = 0.2f),
+                                    focusedBorderColor = Color(0xFF34C759),
+                                    unfocusedBorderColor = Color.White.copy(alpha = 0.1f),
+                                    focusedTextColor = PremiumWhite,
+                                    unfocusedTextColor = PremiumWhite
+                                )
+                            )
+
+                            Spacer(modifier = Modifier.width(8.dp))
+
+                            Button(
+                                onClick = {
+                                    if (pasteLinkInput.isNotBlank()) {
+                                        val splitUrls = pasteLinkInput
+                                            .split(Regex("[\\r\\n\\s]+"))
+                                            .map { it.trim().removeSuffix(",").removeSuffix(";") }
+                                            .filter { it.isNotBlank() }
+
+                                        splitUrls.forEach { u ->
+                                            val formatted = if (!u.startsWith("http://") && !u.startsWith("https://")) "https://$u" else u
+                                            if (!evidenceLinks.contains(formatted)) {
+                                                evidenceLinks.add(formatted)
+                                            }
+                                        }
+                                        pasteLinkInput = ""
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF34C759), contentColor = Color.White),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.height(52.dp)
+                            ) {
+                                Text("+ Add", fontWeight = FontWeight.Bold)
+                            }
+                        }
+
+                        // List of added evidence links
+                        if (evidenceLinks.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                evidenceLinks.forEach { url ->
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = Color.White.copy(alpha = 0.05f),
+                                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+                                        modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Icon(Icons.Default.Close, contentDescription = "Remove", tint = SilverMetallic.copy(alpha = 0.5f), modifier = Modifier.size(14.dp))
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(Icons.Default.Link, contentDescription = null, tint = Color(0xFF34C759), modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                text = url,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = PremiumWhite,
+                                                modifier = Modifier.weight(1f),
+                                                maxLines = 1
+                                            )
+                                            IconButton(
+                                                onClick = { evidenceLinks.remove(url) },
+                                                modifier = Modifier.size(22.dp)
+                                            ) {
+                                                Icon(Icons.Default.Close, contentDescription = "Remove", tint = SilverMetallic.copy(alpha = 0.5f), modifier = Modifier.size(14.dp))
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(6.dp))
-
-            // 4. Complete & Next Button (Validates required reason)
-            Button(
-                onClick = {
-                    val trimmed = workingReason.trim()
-                    if (trimmed.isEmpty()) {
-                        validationError = "Please provide a reason before saving this result."
-                        return@Button
-                    }
-                    if (pasteLinkInput.isNotBlank()) {
-                        val splitUrls = pasteLinkInput.split(Regex("[\\r\\n\\s]+")).map { it.trim() }.filter { it.isNotBlank() }
-                        splitUrls.forEach { u ->
-                            val formatted = if (!u.startsWith("http://") && !u.startsWith("https://")) "https://$u" else u
-                            if (!evidenceLinks.contains(formatted)) evidenceLinks.add(formatted)
-                        }
-                    }
-                    onCompleteAndNext(trimmed, evidenceLinks.toList())
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(58.dp),
-                shape = RoundedCornerShape(18.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF34C759),
-                    contentColor = Color.White
-                )
-            ) {
-                Text(
-                    text = "Complete & Next",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 16.sp
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Icon(Icons.Default.ArrowForward, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(modifier = Modifier.height(12.dp))
             }
         }
     }
@@ -1218,17 +1316,28 @@ fun FailedEvidenceBottomSheet(
     link: Link,
     screenshots: List<Screenshot>,
     isProcessingScreenshots: Boolean,
+    initialDraft: PackageWorkflowViewModel.FailedDraft? = null,
+    onSaveDraft: (mainChip: String, customText: String, region: String?) -> Unit = { _, _, _ -> },
     onAddScreenshot: () -> Unit,
     onDeleteScreenshot: (Screenshot) -> Unit,
     onCompleteAndNext: (reason: String, region: String?, customExplanation: String?) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var selectedReasonChip by remember { mutableStateOf("Link is not opening") }
-    var failureReasonText by remember(link) {
-        mutableStateOf(link.notWorkingReason ?: "Link is not opening")
+    var selectedReasonChip by remember(link) {
+        mutableStateOf(initialDraft?.mainChip ?: "Link is not opening")
     }
-    var selectedRegion by remember { mutableStateOf<String?>(null) }
+    var failureReasonText by remember(link) {
+        mutableStateOf(initialDraft?.customText?.takeIf { it.isNotBlank() } ?: link.notWorkingReason ?: "Link is not opening")
+    }
+    var selectedRegion by remember(link) {
+        mutableStateOf(initialDraft?.region)
+    }
     var validationError by remember { mutableStateOf<String?>(null) }
+
+    // Auto-save draft on changes
+    LaunchedEffect(selectedReasonChip, failureReasonText, selectedRegion) {
+        onSaveDraft(selectedReasonChip, failureReasonText, selectedRegion)
+    }
 
     val failureReasons = listOf(
         "Link is not opening",
@@ -1253,298 +1362,377 @@ fun FailedEvidenceBottomSheet(
         "Other"
     )
 
+    fun executeSubmit() {
+        val trimmed = failureReasonText.trim()
+        if (trimmed.isEmpty()) {
+            validationError = "Please provide a reason before saving this result."
+            return
+        }
+        onCompleteAndNext(selectedReasonChip, selectedRegion, trimmed)
+    }
+
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = Color(0xFF1C1C1E),
-        dragHandle = { BottomSheetDefaults.DragHandle(color = SilverMetallic.copy(alpha = 0.4f)) },
+        onDismissRequest = {
+            onSaveDraft(selectedReasonChip, failureReasonText, selectedRegion)
+            onDismiss()
+        },
+        containerColor = Color(0xF0181A20),
+        scrimColor = Color.Black.copy(alpha = 0.65f),
+        dragHandle = { BottomSheetDefaults.DragHandle(color = SilverMetallic.copy(alpha = 0.45f)) },
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 32.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+                .navigationBarsPadding()
+                .imePadding()
         ) {
-            // Header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            // ================= STICKY TOP LIQUID GLASS HEADER =================
+            Surface(
+                color = Color(0xCC1A1C24),
+                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.12f)),
+                shadowElevation = 4.dp,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Column {
-                    Text(
-                        text = "Why Failed?",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFFFF3B30)
-                    )
-                    Text(
-                        text = "Select or write failure explanation",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = SilverMetallic.copy(alpha = 0.6f)
-                    )
-                }
-
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Default.Close, contentDescription = "Close", tint = SilverMetallic)
-                }
-            }
-
-            // 1. REASON BOX (MANDATORY REQUIREMENT: "Why did you select FAILED?")
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "Why did you select FAILED?",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = PremiumWhite
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "*",
-                        color = Color(0xFFFF3B30),
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                }
-
-                Text(
-                    text = "A reason is required before saving this result.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = SilverMetallic.copy(alpha = 0.6f)
-                )
-
-                // Reason Selection Chips
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    failureReasons.chunked(3).forEach { rowItems ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            rowItems.forEach { reason ->
-                                val isSelected = selectedReasonChip == reason
-                                Surface(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .clickable {
-                                            selectedReasonChip = reason
-                                            failureReasonText = reason
-                                            validationError = null
-                                        },
-                                    color = if (isSelected) Color(0xFFFF3B30) else Color.White.copy(alpha = 0.05f),
-                                    border = BorderStroke(1.dp, if (isSelected) Color(0xFFFF3B30) else Color.White.copy(alpha = 0.08f))
-                                ) {
-                                    Box(
-                                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = reason,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
-                                            color = if (isSelected) Color.White else SilverMetallic,
-                                            textAlign = TextAlign.Center,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                            }
-                            if (rowItems.size < 3) {
-                                Spacer(modifier = Modifier.weight((3 - rowItems.size).toFloat()))
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(2.dp))
-
-                // Textarea for failure explanation
-                OutlinedTextField(
-                    value = failureReasonText,
-                    onValueChange = {
-                        failureReasonText = it
-                        if (it.trim().isNotBlank()) {
-                            validationError = null
-                        }
-                    },
-                    placeholder = {
-                        Text(
-                            text = "Enter failure reason (e.g. Link is not opening, PTA Blocked, etc.)",
-                            color = SilverMetallic.copy(alpha = 0.4f),
-                            fontSize = 13.sp
-                        )
-                    },
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 90.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    isError = validationError != null,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = Color.Black.copy(alpha = 0.25f),
-                        unfocusedContainerColor = Color.Black.copy(alpha = 0.2f),
-                        focusedBorderColor = Color(0xFFFF3B30),
-                        unfocusedBorderColor = if (validationError != null) Color(0xFFFF3B30) else Color.White.copy(alpha = 0.1f),
-                        focusedTextColor = PremiumWhite,
-                        unfocusedTextColor = PremiumWhite
-                    )
-                )
-
-                // Clear validation error message
-                if (validationError != null) {
+                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Close button + Title
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(Color(0x22FF3B30), RoundedCornerShape(8.dp))
-                            .border(1.dp, Color(0xFFFF3B30).copy(alpha = 0.4f), RoundedCornerShape(8.dp))
-                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                        modifier = Modifier.weight(1f)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.ErrorOutline,
-                            contentDescription = null,
-                            tint = Color(0xFFFF3B30),
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        IconButton(
+                            onClick = {
+                                onSaveDraft(selectedReasonChip, failureReasonText, selectedRegion)
+                                onDismiss()
+                            },
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.08f))
+                        ) {
+                            Icon(Icons.Default.Close, contentDescription = "Close", tint = SilverMetallic, modifier = Modifier.size(18.dp))
+                        }
+
+                        Spacer(modifier = Modifier.width(10.dp))
+
+                        Column {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .background(Color(0xFFFF3B30), CircleShape)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Why Failed?",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color(0xFFFF3B30)
+                                )
+                            }
+                            Text(
+                                text = "Auto-saved draft",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SilverMetallic.copy(alpha = 0.5f),
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    // MANDATORY: Complete & Next Button moved to TOP-RIGHT
+                    Button(
+                        onClick = { executeSubmit() },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFFF3B30),
+                            contentColor = Color.White
+                        ),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        modifier = Modifier.height(40.dp)
+                    ) {
                         Text(
-                            text = validationError ?: "",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFFFF3B30),
-                            fontWeight = FontWeight.SemiBold
+                            text = "Complete & Next",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 13.sp
                         )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(Icons.Default.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
                     }
                 }
             }
 
-            // 2. Region Chips (OPTIONAL)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "REGION (OPTIONAL)",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = SilverMetallic
-                )
-
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(regions) { reg ->
-                        val isSelected = selectedRegion == reg
-                        Surface(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable {
-                                    selectedRegion = if (isSelected) null else reg
-                                },
-                            color = if (isSelected) AccentBlue else Color.White.copy(alpha = 0.05f),
-                            border = BorderStroke(1.dp, if (isSelected) AccentBlue else Color.White.copy(alpha = 0.08f))
+            // ================= SCROLLABLE CONTENT AREA =================
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                // Validation Error Banner (if any)
+                if (validationError != null) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = Color(0x33FF3B30),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, Color(0xFFFF3B30).copy(alpha = 0.5f))
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(12.dp)
                         ) {
+                            Icon(Icons.Default.ErrorOutline, contentDescription = null, tint = Color(0xFFFF3B30), modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = reg,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) Color.White else SilverMetallic,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                text = validationError ?: "",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFFFF453A),
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }
                 }
-            }
 
-            // 3. Screenshot Section (OPTIONAL)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                // 1. REASON BOX (MANDATORY REQUIREMENT: "Why did you select FAILED?")
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color.White.copy(alpha = 0.04f),
+                    border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.1f)),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = "SCREENSHOT (OPTIONAL)",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = SilverMetallic
-                    )
-
-                    Button(
-                        onClick = onAddScreenshot,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color.White.copy(alpha = 0.1f),
-                            contentColor = PremiumWhite
-                        ),
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("+ Add Screenshot", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "Why did you select FAILED?",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = PremiumWhite
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "*",
+                                color = Color(0xFFFF3B30),
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+
+                        Text(
+                            text = "A reason is required before saving this result.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SilverMetallic.copy(alpha = 0.65f),
+                            fontSize = 12.sp
+                        )
+
+                        // Reason Selection Chips
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            failureReasons.chunked(3).forEach { rowItems ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    rowItems.forEach { reason ->
+                                        val isSelected = selectedReasonChip == reason
+                                        Surface(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .clickable {
+                                                    selectedReasonChip = reason
+                                                    failureReasonText = reason
+                                                    validationError = null
+                                                },
+                                            color = if (isSelected) Color(0xFFFF3B30) else Color.White.copy(alpha = 0.06f),
+                                            border = BorderStroke(1.dp, if (isSelected) Color(0xFFFF3B30) else Color.White.copy(alpha = 0.1f))
+                                        ) {
+                                            Box(
+                                                modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = reason,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                                                    color = if (isSelected) Color.White else SilverMetallic,
+                                                    textAlign = TextAlign.Center,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (rowItems.size < 3) {
+                                        Spacer(modifier = Modifier.weight((3 - rowItems.size).toFloat()))
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(2.dp))
+
+                        // Textarea for failure explanation
+                        OutlinedTextField(
+                            value = failureReasonText,
+                            onValueChange = {
+                                failureReasonText = it
+                                if (it.trim().isNotBlank()) {
+                                    validationError = null
+                                }
+                            },
+                            placeholder = {
+                                Text(
+                                    text = "Enter failure reason (e.g. Link is not opening, PTA Blocked, etc.)",
+                                    color = SilverMetallic.copy(alpha = 0.4f),
+                                    fontSize = 13.sp
+                                )
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 90.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            isError = validationError != null,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = Color.Black.copy(alpha = 0.35f),
+                                unfocusedContainerColor = Color.Black.copy(alpha = 0.25f),
+                                focusedBorderColor = Color(0xFFFF3B30),
+                                unfocusedBorderColor = if (validationError != null) Color(0xFFFF3B30) else Color.White.copy(alpha = 0.12f),
+                                focusedTextColor = PremiumWhite,
+                                unfocusedTextColor = PremiumWhite
+                            )
+                        )
                     }
                 }
 
-                if (screenshots.isNotEmpty()) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(screenshots, key = { it.id }) { item ->
-                            Box(
-                                modifier = Modifier
-                                    .size(90.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(12.dp))
-                            ) {
-                                AsyncImage(
-                                    model = File(item.filePath),
-                                    contentDescription = "Screenshot",
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentScale = ContentScale.Crop
-                                )
-                                IconButton(
-                                    onClick = { onDeleteScreenshot(item) },
+                // 2. Region Chips (OPTIONAL)
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color.White.copy(alpha = 0.04f),
+                    border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.1f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "REGION (OPTIONAL)",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = SilverMetallic
+                        )
+
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(regions) { reg ->
+                                val isSelected = selectedRegion == reg
+                                Surface(
                                     modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(4.dp)
-                                        .size(22.dp)
-                                        .background(Color.Black.copy(alpha = 0.7f), CircleShape)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            selectedRegion = if (isSelected) null else reg
+                                        },
+                                    color = if (isSelected) AccentBlue else Color.White.copy(alpha = 0.06f),
+                                    border = BorderStroke(1.dp, if (isSelected) AccentBlue else Color.White.copy(alpha = 0.1f))
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Close,
-                                        contentDescription = "Remove",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(12.dp)
+                                    Text(
+                                        text = reg,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) Color.White else SilverMetallic,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                                     )
                                 }
                             }
                         }
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(6.dp))
+                // 3. Screenshot Section (OPTIONAL)
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color.White.copy(alpha = 0.04f),
+                    border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.1f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "SCREENSHOT (OPTIONAL)",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = SilverMetallic
+                            )
 
-            // 4. Complete & Next Button (Validates required reason)
-            Button(
-                onClick = {
-                    val trimmed = failureReasonText.trim()
-                    if (trimmed.isEmpty()) {
-                        validationError = "Please provide a reason before saving this result."
-                        return@Button
+                            Button(
+                                onClick = onAddScreenshot,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color.White.copy(alpha = 0.12f),
+                                    contentColor = PremiumWhite
+                                ),
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("+ Add Screenshot", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            }
+                        }
+
+                        if (screenshots.isNotEmpty()) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                items(screenshots, key = { it.id }) { item ->
+                                    Box(
+                                        modifier = Modifier
+                                            .size(90.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(12.dp))
+                                    ) {
+                                        AsyncImage(
+                                            model = File(item.filePath),
+                                            contentDescription = "Screenshot",
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                        IconButton(
+                                            onClick = { onDeleteScreenshot(item) },
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(4.dp)
+                                                .size(22.dp)
+                                                .background(Color.Black.copy(alpha = 0.75f), CircleShape)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Close,
+                                                contentDescription = "Remove",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
-                    onCompleteAndNext(selectedReasonChip, selectedRegion, trimmed)
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(58.dp),
-                shape = RoundedCornerShape(18.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFFFF3B30),
-                    contentColor = Color.White
-                )
-            ) {
-                Text(
-                    text = "Complete & Next",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 16.sp
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Icon(Icons.Default.ArrowForward, contentDescription = null, modifier = Modifier.size(20.dp))
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
             }
         }
     }
