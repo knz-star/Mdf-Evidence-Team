@@ -110,6 +110,14 @@ fun WelcomeContent(onNext: () -> Unit) {
             containerColor = PremiumWhite,
             contentColor = DarkCharcoal
         )
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        com.example.ui.components.AlMudafioonBrand(
+            modifier = Modifier.fillMaxWidth(),
+            alpha = 0.55f,
+            showPrefix = true
+        )
     }
 }
 

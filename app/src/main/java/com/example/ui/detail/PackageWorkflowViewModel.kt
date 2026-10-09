@@ -236,7 +236,56 @@ class PackageWorkflowViewModel(
         }
     }
 
-    // Draft Persistence for Unsaved Work (Working and Failed flows)
+    // Unified Wizard Draft Persistence for Unsaved Work
+    data class LinkWizardDraft(
+        val result: String? = null, // "WORKING" or "FAILED"
+        val selectedReason: String = "",
+        val customExplanation: String = "",
+        val evidenceUrls: List<String> = emptyList(),
+        val region: String? = null,
+        val step: Int = 1, // 1 to 4
+        val lastUpdated: Long = System.currentTimeMillis()
+    )
+
+    private val linkWizardDrafts = mutableMapOf<Long, LinkWizardDraft>()
+
+    fun getWizardDraft(linkId: Long): LinkWizardDraft? = linkWizardDrafts[linkId]
+
+    fun saveWizardDraft(linkId: Long, draft: LinkWizardDraft) {
+        linkWizardDrafts[linkId] = draft.copy(lastUpdated = System.currentTimeMillis())
+    }
+
+    fun clearWizardDraft(linkId: Long) {
+        linkWizardDrafts.remove(linkId)
+    }
+
+    fun completeAndNext(
+        result: String,
+        selectedReason: String,
+        customExplanation: String,
+        evidenceUrls: List<String>,
+        region: String?
+    ) {
+        val link = currentLink.value ?: return
+        if (result == "WORKING") {
+            val workingReasonText = if (customExplanation.isNotBlank()) customExplanation else selectedReason
+            markWorkingAndNext(
+                workingReason = workingReasonText,
+                evidenceUrls = evidenceUrls,
+                category = link.category
+            )
+            clearWizardDraft(link.id)
+        } else {
+            markFailedAndNext(
+                reason = selectedReason,
+                region = region,
+                customExplanation = customExplanation
+            )
+            clearWizardDraft(link.id)
+        }
+    }
+
+    // Backward compatible draft methods
     data class WorkingDraft(val reason: String = "", val links: List<String> = emptyList())
     data class FailedDraft(val mainChip: String = "Link is not opening", val customText: String = "", val region: String? = null)
 

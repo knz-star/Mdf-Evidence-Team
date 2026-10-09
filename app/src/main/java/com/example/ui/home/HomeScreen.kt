@@ -283,6 +283,16 @@ fun HomeScreen(
                     )
                 }
             }
+
+            // Al Mudafioon Organization Identity Footer
+            item {
+                Spacer(modifier = Modifier.height(8.dp))
+                com.example.ui.components.AlMudafioonBrand(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    alpha = 0.5f,
+                    showPrefix = true
+                )
+            }
         }
     }
 }

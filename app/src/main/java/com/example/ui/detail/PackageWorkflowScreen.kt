@@ -83,6 +83,10 @@ fun PackageWorkflowScreen(
     var showJumpSheet by remember { mutableStateOf(false) }
     var showReportPreview by remember { mutableStateOf(false) }
 
+    // Dedicated 4-Step Evidence Wizard State
+    var showEvidenceWizard by remember { mutableStateOf(false) }
+    var wizardInitialResult by remember { mutableStateOf<String?>("WORKING") }
+
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia()
     ) { uris ->
@@ -92,7 +96,9 @@ fun PackageWorkflowScreen(
     }
 
     BackHandler {
-        if (showWorkingSheet) {
+        if (showEvidenceWizard) {
+            showEvidenceWizard = false
+        } else if (showWorkingSheet) {
             showWorkingSheet = false
         } else if (showFailedSheet) {
             showFailedSheet = false
@@ -497,7 +503,10 @@ fun PackageWorkflowScreen(
                                 ) {
                                     // WORKING BUTTON
                                     Button(
-                                        onClick = { showWorkingSheet = true },
+                                        onClick = {
+                                            wizardInitialResult = "WORKING"
+                                            showEvidenceWizard = true
+                                        },
                                         modifier = Modifier
                                             .weight(1f)
                                             .height(58.dp),
@@ -523,7 +532,10 @@ fun PackageWorkflowScreen(
 
                                     // FAILED BUTTON
                                     Button(
-                                        onClick = { showFailedSheet = true },
+                                        onClick = {
+                                            wizardInitialResult = "FAILED"
+                                            showEvidenceWizard = true
+                                        },
                                         modifier = Modifier
                                             .weight(1f)
                                             .height(58.dp),
@@ -610,6 +622,38 @@ fun PackageWorkflowScreen(
                     }
                 }
             }
+        }
+
+        // ================= FULL-SCREEN 4-STEP EVIDENCE WIZARD =================
+        if (showEvidenceWizard && currentLink != null) {
+            EvidenceWizardScreen(
+                link = currentLink!!,
+                task = task,
+                currentIndex = currentIndex,
+                totalLinks = links.size,
+                screenshots = currentScreenshots,
+                isProcessingScreenshots = isProcessingScreenshots,
+                initialDraft = viewModel.getWizardDraft(currentLink!!.id),
+                initialSelectedResult = wizardInitialResult,
+                onSaveDraft = { draft ->
+                    viewModel.saveWizardDraft(currentLink!!.id, draft)
+                },
+                onAddScreenshots = { uris ->
+                    viewModel.addScreenshots(context, uris)
+                },
+                onDeleteScreenshot = { viewModel.deleteScreenshot(it) },
+                onCompleteAndNext = { result, selectedReason, customExplanation, evidenceUrls, region ->
+                    showEvidenceWizard = false
+                    viewModel.completeAndNext(
+                        result = result,
+                        selectedReason = selectedReason,
+                        customExplanation = customExplanation,
+                        evidenceUrls = evidenceUrls,
+                        region = region
+                    )
+                },
+                onDismiss = { showEvidenceWizard = false }
+            )
         }
 
         // ================= BOTTOM SHEET 1: WORKING FLOW =================

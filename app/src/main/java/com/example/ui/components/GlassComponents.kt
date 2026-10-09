@@ -277,3 +277,37 @@ fun PremiumIOSButton(
         )
     }
 }
+
+/**
+ * Shared branding component displaying the official organization identity: "Al Mudafioon"
+ * Built with restrained, professional typography and subtle opacity.
+ */
+@Composable
+fun AlMudafioonBrand(
+    modifier: Modifier = Modifier,
+    alpha: Float = 0.45f,
+    showPrefix: Boolean = true
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF38BDF8).copy(alpha = alpha))
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = if (showPrefix) "Affiliated with Al Mudafioon" else "Al Mudafioon",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = SilverMetallic.copy(alpha = alpha),
+            fontSize = 11.sp,
+            letterSpacing = 0.5.sp
+        )
+    }
+}
+

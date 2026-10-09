@@ -193,10 +193,18 @@ fun StorageManagementScreen(
                 "v${com.example.BuildConfig.VERSION_NAME}"
             }
             Text(
-                text = "MDF Links Manager $formattedVersion Premium Edition",
+                text = "MF Links Panel $formattedVersion",
                 style = MaterialTheme.typography.labelSmall,
-                color = SilverMetallic.copy(alpha = 0.2f),
+                color = SilverMetallic.copy(alpha = 0.3f),
                 modifier = Modifier.align(Alignment.CenterHorizontally)
+            )
+            
+            Spacer(modifier = Modifier.height(10.dp))
+
+            com.example.ui.components.AlMudafioonBrand(
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+                alpha = 0.4f,
+                showPrefix = true
             )
             
             Spacer(modifier = Modifier.height(120.dp))
