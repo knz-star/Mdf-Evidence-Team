@@ -5,17 +5,24 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -45,12 +52,14 @@ import com.example.ui.navigation.Screen
 import com.example.ui.storage.StorageManagementScreen
 import com.example.ui.storage.StorageViewModel
 import com.example.ui.storage.StorageViewModelFactory
-import com.example.ui.theme.AccentBlue
+import com.example.ui.theme.LocalGlassTokens
 import com.example.ui.theme.MDFLinksTheme
+import com.example.ui.theme.ThemePreferences
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ThemePreferences.init(applicationContext)
         enableEdgeToEdge()
         setContent {
             val context = LocalContext.current
@@ -75,19 +84,24 @@ fun MainScreen(repository: AppRepository) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
+    val tokens = LocalGlassTokens.current
 
-    // ONLY TWO bottom navigation items as required: Home and Packages
+    // Floating glass tab bar: Home · My Links · Settings
     val tabs = listOf(
         BottomBarTab("Home", Icons.Default.Home, Screen.Home),
-        BottomBarTab("Packages", Icons.Default.Folder, Screen.Packages)
+        BottomBarTab("My Links", Icons.Default.Folder, Screen.Packages),
+        BottomBarTab("Settings", Icons.Default.Settings, Screen.Settings)
     )
 
     Scaffold(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(tokens.background),
+        containerColor = tokens.background,
         bottomBar = {
             val showBottomBar = tabs.any { tab -> currentDestination?.hasRoute(tab.route::class) == true }
             if (showBottomBar) {
-                SimplifiedBottomBar(
+                FloatingGlassTabBar(
                     tabs = tabs,
                     currentDestination = currentDestination,
                     onTabClick = { route ->
@@ -166,58 +180,79 @@ fun MainScreen(repository: AppRepository) {
 }
 
 @Composable
-fun SimplifiedBottomBar(
+fun FloatingGlassTabBar(
     tabs: List<BottomBarTab>,
     currentDestination: androidx.navigation.NavDestination?,
     onTabClick: (Screen) -> Unit
 ) {
+    val tokens = LocalGlassTokens.current
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 20.dp, start = 32.dp, end = 32.dp),
+            .navigationBarsPadding()
+            .padding(bottom = 12.dp, start = 24.dp, end = 24.dp),
         contentAlignment = Alignment.BottomCenter
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(64.dp),
-            shape = RoundedCornerShape(24.dp),
-            color = Color(0xFF1C1C1E).copy(alpha = 0.95f),
-            border = androidx.compose.foundation.BorderStroke(0.5.dp, Color.White.copy(alpha = 0.12f)),
-            shadowElevation = 10.dp
+                .height(66.dp),
+            shape = RoundedCornerShape(33.dp),
+            color = tokens.glassChromeFill,
+            border = BorderStroke(0.75.dp, tokens.glassChromeBorder),
+            shadowElevation = if (tokens.isDark) 12.dp else 6.dp
         ) {
             Row(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 8.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 tabs.forEach { tab ->
                     val isSelected = currentDestination?.hasRoute(tab.route::class) == true
 
-                    Column(
+                    Box(
                         modifier = Modifier
                             .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(26.dp))
                             .clickable(
                                 indication = null,
                                 interactionSource = remember { MutableInteractionSource() }
                             ) { onTabClick(tab.route) },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = tab.icon,
-                            contentDescription = tab.label,
-                            tint = if (isSelected) AccentBlue else Color.White.copy(alpha = 0.45f),
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Spacer(modifier = Modifier.height(3.dp))
-                        Text(
-                            text = tab.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isSelected) AccentBlue else Color.White.copy(alpha = 0.45f),
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            fontSize = 11.sp
-                        )
+                        if (isSelected) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.85f)
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(24.dp))
+                                    .background(tokens.accentSecondary)
+                            )
+                        }
+
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = tab.label,
+                                tint = if (isSelected) tokens.accent else tokens.textTertiary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = tab.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isSelected) tokens.accent else tokens.textTertiary,
+                                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                                fontSize = 11.sp
+                            )
+                        }
                     }
                 }
             }

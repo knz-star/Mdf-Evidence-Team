@@ -41,8 +41,11 @@ import com.example.data.entity.Task
 import com.example.ui.components.AlMudafioonBrand
 import com.example.ui.theme.AccentBlue
 import com.example.ui.theme.DarkCharcoal
+import com.example.ui.theme.EvidenceTemplate
+import com.example.ui.theme.LocalGlassTokens
 import com.example.ui.theme.PremiumWhite
 import com.example.ui.theme.SilverMetallic
+import com.example.ui.theme.ThemePreferences
 import java.io.File
 
 /**
@@ -125,6 +128,7 @@ fun EvidenceWizardScreen(
 
     var stepValidationError by remember { mutableStateOf<String?>(null) }
     var isSubmitting by remember { mutableStateOf(false) }
+    val tokens = LocalGlassTokens.current
 
     // Auto-save draft on state change
     LaunchedEffect(currentStep, selectedResult, selectedReasonChip, explanationText, evidenceLinks.toList(), selectedRegion) {
@@ -162,7 +166,7 @@ fun EvidenceWizardScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(DarkCharcoal)
+            .background(tokens.background)
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
@@ -172,9 +176,9 @@ fun EvidenceWizardScreen(
         ) {
             // ================= STICKY TOP WIZARD HEADER =================
             Surface(
-                color = Color(0xF0181A20),
-                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.10f)),
-                shadowElevation = 6.dp,
+                color = tokens.glassChromeFill,
+                border = BorderStroke(0.5.dp, tokens.glassChromeBorder),
+                shadowElevation = if (tokens.isDark) 6.dp else 2.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -403,9 +407,9 @@ fun EvidenceWizardScreen(
 
             // ================= STICKY BOTTOM NAVIGATION BAR =================
             Surface(
-                color = Color(0xF014161C),
-                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.12f)),
-                shadowElevation = 8.dp,
+                color = tokens.glassChromeFill,
+                border = BorderStroke(0.5.dp, tokens.glassChromeBorder),
+                shadowElevation = if (tokens.isDark) 8.dp else 4.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(

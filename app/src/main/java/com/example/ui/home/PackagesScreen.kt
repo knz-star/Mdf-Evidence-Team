@@ -17,15 +17,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.AccentBlue
-import com.example.ui.theme.DarkCharcoal
-import com.example.ui.theme.PremiumWhite
-import com.example.ui.theme.SilverMetallic
+import com.example.ui.components.AlMudafioonBrand
+import com.example.ui.components.GlassCard
+import com.example.ui.theme.LinksTemplate
+import com.example.ui.theme.LocalGlassTokens
+import com.example.ui.theme.ThemePreferences
 
 enum class PackageFilter {
     ALL,
@@ -41,7 +41,10 @@ fun PackagesScreen(
     onNavigateToCreatePackage: () -> Unit,
     onNavigateToSettings: () -> Unit
 ) {
+    val tokens = LocalGlassTokens.current
     val allPackages by viewModel.packageSummaries.collectAsState()
+    val linksTemplate by ThemePreferences.linksTemplateFlow.collectAsState()
+
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf(PackageFilter.ALL) }
     var showMenu by remember { mutableStateOf(false) }
@@ -61,15 +64,7 @@ fun PackagesScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        DarkCharcoal,
-                        Color(0xFF141416),
-                        DarkCharcoal
-                    )
-                )
-            )
+            .background(tokens.background)
     ) {
         Column(
             modifier = Modifier
@@ -86,15 +81,15 @@ fun PackagesScreen(
             ) {
                 Column {
                     Text(
-                        text = "Packages",
+                        text = "My Links & Packages",
                         style = MaterialTheme.typography.headlineLarge,
-                        color = PremiumWhite,
+                        color = tokens.textPrimary,
                         fontWeight = FontWeight.ExtraBold
                     )
                     Text(
                         text = "${allPackages.size} packages in register",
                         style = MaterialTheme.typography.bodySmall,
-                        color = SilverMetallic.copy(alpha = 0.6f)
+                        color = tokens.textTertiary
                     )
                 }
 
@@ -104,7 +99,7 @@ fun PackagesScreen(
                         modifier = Modifier
                             .size(44.dp)
                             .clip(CircleShape)
-                            .background(AccentBlue)
+                            .background(tokens.accent)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Add,
@@ -121,23 +116,23 @@ fun PackagesScreen(
                             modifier = Modifier
                                 .size(44.dp)
                                 .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.08f))
+                                .background(tokens.glassChromeFill)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.MoreVert,
                                 contentDescription = "Menu",
-                                tint = PremiumWhite
+                                tint = tokens.textPrimary
                             )
                         }
 
                         DropdownMenu(
                             expanded = showMenu,
                             onDismissRequest = { showMenu = false },
-                            modifier = Modifier.background(Color(0xFF1C1C1E))
+                            modifier = Modifier.background(tokens.surface)
                         ) {
                             DropdownMenuItem(
-                                text = { Text("Settings & Storage", color = PremiumWhite) },
-                                leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null, tint = PremiumWhite) },
+                                text = { Text("Settings & Storage", color = tokens.textPrimary) },
+                                leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null, tint = tokens.textPrimary) },
                                 onClick = {
                                     showMenu = false
                                     onNavigateToSettings()
@@ -154,12 +149,12 @@ fun PackagesScreen(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("Search packages...", color = SilverMetallic.copy(alpha = 0.4f)) },
+                placeholder = { Text("Search packages...", color = tokens.textTertiary.copy(alpha = 0.5f)) },
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Default.Search,
                         contentDescription = "Search",
-                        tint = SilverMetallic.copy(alpha = 0.5f)
+                        tint = tokens.textTertiary
                     )
                 },
                 trailingIcon = {
@@ -168,7 +163,7 @@ fun PackagesScreen(
                             Icon(
                                 imageVector = Icons.Default.Clear,
                                 contentDescription = "Clear search",
-                                tint = SilverMetallic
+                                tint = tokens.textTertiary
                             )
                         }
                     }
@@ -177,18 +172,18 @@ fun PackagesScreen(
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Color.White.copy(alpha = 0.05f),
-                    unfocusedContainerColor = Color.White.copy(alpha = 0.05f),
-                    focusedBorderColor = AccentBlue.copy(alpha = 0.5f),
-                    unfocusedBorderColor = Color.White.copy(alpha = 0.08f),
-                    focusedTextColor = PremiumWhite,
-                    unfocusedTextColor = PremiumWhite
+                    focusedContainerColor = tokens.surfaceSecondary.copy(alpha = 0.5f),
+                    unfocusedContainerColor = tokens.surfaceSecondary.copy(alpha = 0.3f),
+                    focusedBorderColor = tokens.accent,
+                    unfocusedBorderColor = tokens.glassCardBorder,
+                    focusedTextColor = tokens.textPrimary,
+                    unfocusedTextColor = tokens.textPrimary
                 )
             )
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Filter Chips (All / In Progress / Completed)
+            // Filter Chips
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -220,7 +215,7 @@ fun PackagesScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Package List
+            // Package List with Templates: A Focus Mode, B Compact List, C Multi-Card View
             if (filteredPackages.isEmpty()) {
                 Box(
                     modifier = Modifier
@@ -235,13 +230,13 @@ fun PackagesScreen(
                         Icon(
                             imageVector = Icons.Default.Inbox,
                             contentDescription = null,
-                            tint = SilverMetallic.copy(alpha = 0.3f),
+                            tint = tokens.textTertiary.copy(alpha = 0.3f),
                             modifier = Modifier.size(64.dp)
                         )
                         Text(
                             text = if (searchQuery.isNotEmpty()) "No packages matching \"$searchQuery\"" else "No packages found",
                             style = MaterialTheme.typography.bodyLarge,
-                            color = SilverMetallic.copy(alpha = 0.5f),
+                            color = tokens.textTertiary,
                             fontWeight = FontWeight.Medium
                         )
                     }
@@ -249,14 +244,37 @@ fun PackagesScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (linksTemplate == LinksTemplate.COMPACT) 8.dp else 14.dp),
                     contentPadding = PaddingValues(bottom = 120.dp)
                 ) {
-                    items(filteredPackages, key = { it.task.id }) { summary ->
-                        PackageDashboardCard(
-                            summary = summary,
-                            onClick = { onNavigateToPackageWorkflow(summary.task.id) }
-                        )
+                    when (linksTemplate) {
+                        LinksTemplate.FOCUS -> {
+                            // A. Focus Mode: Full cards with progress and immediate Resume
+                            items(filteredPackages, key = { it.task.id }) { summary ->
+                                PackageDashboardCard(
+                                    summary = summary,
+                                    onClick = { onNavigateToPackageWorkflow(summary.task.id) }
+                                )
+                            }
+                        }
+                        LinksTemplate.COMPACT -> {
+                            // B. Compact List: Dense rows for rapid scanning
+                            items(filteredPackages, key = { it.task.id }) { summary ->
+                                CompactPackageRow(
+                                    summary = summary,
+                                    onClick = { onNavigateToPackageWorkflow(summary.task.id) }
+                                )
+                            }
+                        }
+                        LinksTemplate.MULTI_CARD -> {
+                            // C. Multi-Card View: Distinct visual cards with live badges
+                            items(filteredPackages, key = { it.task.id }) { summary ->
+                                MultiCardPackageItem(
+                                    summary = summary,
+                                    onClick = { onNavigateToPackageWorkflow(summary.task.id) }
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -270,19 +288,146 @@ fun FilterChipItem(
     selected: Boolean,
     onClick: () -> Unit
 ) {
+    val tokens = LocalGlassTokens.current
     Surface(
         modifier = Modifier
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick),
-        color = if (selected) AccentBlue else Color.White.copy(alpha = 0.05f),
-        border = BorderStroke(1.dp, if (selected) AccentBlue else Color.White.copy(alpha = 0.08f))
+        color = if (selected) tokens.accent else tokens.surfaceSecondary.copy(alpha = 0.5f),
+        border = BorderStroke(1.dp, if (selected) tokens.accent else tokens.glassCardBorder)
     ) {
         Text(
             text = title,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) Color.White else SilverMetallic.copy(alpha = 0.8f),
+            color = if (selected) Color.White else tokens.textSecondary,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
         )
+    }
+}
+
+@Composable
+fun CompactPackageRow(
+    summary: PackageSummary,
+    onClick: () -> Unit
+) {
+    val tokens = LocalGlassTokens.current
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick),
+        color = tokens.glassCardFill,
+        border = BorderStroke(0.5.dp, tokens.glassCardBorder)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(if (summary.isCompleted) tokens.success else tokens.accent)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = summary.task.taskName,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = tokens.textPrimary,
+                    maxLines = 1
+                )
+                Text(
+                    text = "${summary.completedCount}/${summary.totalLinks} links (${summary.progressPercent}%)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = tokens.textTertiary,
+                    fontSize = 11.sp
+                )
+            }
+            Text(
+                text = if (summary.isCompleted) "Done" else "${summary.pendingCount} left",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (summary.isCompleted) tokens.success else tokens.warning,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = tokens.textTertiary, modifier = Modifier.size(16.dp))
+        }
+    }
+}
+
+@Composable
+fun MultiCardPackageItem(
+    summary: PackageSummary,
+    onClick: () -> Unit
+) {
+    val tokens = LocalGlassTokens.current
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick),
+        color = tokens.glassCardFill,
+        border = BorderStroke(1.dp, tokens.glassCardBorder)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = summary.task.taskName,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = tokens.textPrimary
+                )
+                Surface(
+                    color = if (summary.isCompleted) tokens.success.copy(alpha = 0.2f) else tokens.accentSecondary,
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text(
+                        text = if (summary.isCompleted) "VERIFIED" else "${summary.progressPercent}%",
+                        color = if (summary.isCompleted) tokens.success else tokens.accent,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        fontSize = 10.sp
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            val progress = if (summary.totalLinks > 0) summary.completedCount.toFloat() / summary.totalLinks else 0f
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                color = if (summary.isCompleted) tokens.success else tokens.accent,
+                trackColor = tokens.surfaceSecondary
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "✓ ${summary.workingCount} Working • ✕ ${summary.failedCount} Failed",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = tokens.textSecondary,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "${summary.pendingCount} Pending",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = tokens.warning,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
     }
 }
